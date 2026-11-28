@@ -31,13 +31,23 @@ export type ShippingZone = {
   freeThresholdCents: number
 }
 
+export type CouponDiscount = {
+  code: string
+  type: CouponType
+  discountCents: number
+}
+
 export type CouponPrices = {
   discountCents: number
   shippingCents: number
   totalCents: number
+  discounts: CouponDiscount[]
 }
 
 export const COUPON_CODE_MAX_LENGTH = 40
+
+// How many codes one order can carry.
+export const MAX_COUPONS_PER_ORDER = 5
 
 // Codes are stored uppercase, so "glowfam" and "GLOWFAM" are the same code.
 export function normalizeCouponCode(code: string): string {
@@ -65,42 +75,64 @@ export function couponProblem(
   return null
 }
 
-// What a code does to the totals. The total is always
+// What the codes do to the totals. The total is always
 // subtotal - discount + shipping.
-export function priceWithCoupon(
-  coupon: Coupon | null,
+//
+// Codes stack: percentages come off first, each one from what is left after
+// the previous one (so 10% + 10% is 19%, and the products can never cost less
+// than nothing), then fixed amounts come off what remains. Any free-shipping
+// code takes the shipping to zero. `discounts` says what each code took off,
+// in the order the codes were given.
+export function priceWithCoupons(
+  coupons: Coupon[],
   input: { subtotalCents: number; zone: ShippingZone },
 ): CouponPrices {
   const { subtotalCents, zone } = input
-  const discountCents = coupon ? discountFor(coupon, subtotalCents) : 0
-
-  if (coupon?.type === 'free_shipping') {
-    return { discountCents: 0, shippingCents: 0, totalCents: subtotalCents }
-  }
+  const discounts = couponDiscounts(coupons, subtotalCents)
+  const discountCents = discounts.reduce((sum, entry) => sum + entry.discountCents, 0)
 
   // The free-shipping threshold is judged on what the customer pays for the
   // products, so a percentage code that drops the order below the threshold
   // still costs shipping.
   const shippingBaseCents = Math.max(0, subtotalCents - discountCents)
+  const freeByCoupon = coupons.some((coupon) => coupon.type === 'free_shipping')
   const shippingCents =
-    shippingBaseCents >= zone.freeThresholdCents ? 0 : zone.rateCents
+    freeByCoupon || shippingBaseCents >= zone.freeThresholdCents ? 0 : zone.rateCents
 
   return {
     discountCents,
     shippingCents,
     totalCents: subtotalCents - discountCents + shippingCents,
+    discounts,
   }
 }
 
-function discountFor(coupon: Coupon, subtotalCents: number): number {
-  if (coupon.type === 'percent') {
+// What each code takes off the subtotal, in the order the codes were given.
+// Free-shipping codes take nothing off the subtotal and are listed with 0.
+export function couponDiscounts(
+  coupons: Coupon[],
+  subtotalCents: number,
+): CouponDiscount[] {
+  const amounts = new Map<Coupon, number>()
+  let remaining = subtotalCents
+  for (const coupon of coupons) {
+    if (coupon.type !== 'percent') continue
     const percent = Math.min(Math.max(coupon.percentOff ?? 0, 0), 100)
-    return Math.min(subtotalCents, Math.round((subtotalCents * percent) / 100))
+    const off = Math.min(remaining, Math.round((remaining * percent) / 100))
+    amounts.set(coupon, off)
+    remaining -= off
   }
-  if (coupon.type === 'fixed_amount') {
-    return Math.min(subtotalCents, Math.max(coupon.amountOffCents ?? 0, 0))
+  for (const coupon of coupons) {
+    if (coupon.type !== 'fixed_amount') continue
+    const off = Math.min(remaining, Math.max(coupon.amountOffCents ?? 0, 0))
+    amounts.set(coupon, off)
+    remaining -= off
   }
-  return 0
+  return coupons.map((coupon) => ({
+    code: coupon.code,
+    type: coupon.type,
+    discountCents: amounts.get(coupon) ?? 0,
+  }))
 }
 
 // A short description of what the code does, shown to the customer.

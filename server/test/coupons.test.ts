@@ -4,7 +4,7 @@ import Fastify from 'fastify'
 import { products } from '../../src/data/products.ts'
 import {
   couponProblem,
-  priceWithCoupon,
+  priceWithCoupons,
   type Coupon,
 } from '../src/coupon.ts'
 
@@ -50,15 +50,15 @@ function coupon(overrides: Partial<Coupon> = {}): Coupon {
 // ---- The rules, without a database ----
 
 test('a free-shipping coupon takes the shipping off the order', () => {
-  const prices = priceWithCoupon(coupon(), { subtotalCents: 1995, zone: ZONE })
+  const prices = priceWithCoupons([coupon()], { subtotalCents: 1995, zone: ZONE })
   assert.equal(prices.shippingCents, 0)
   assert.equal(prices.discountCents, 0)
   assert.equal(prices.totalCents, 1995)
 })
 
 test('a percentage coupon takes a share off the subtotal', () => {
-  const prices = priceWithCoupon(
-    coupon({ type: 'percent', percentOff: 20 }),
+  const prices = priceWithCoupons(
+    [coupon({ type: 'percent', percentOff: 20 })],
     { subtotalCents: 1995, zone: ZONE },
   )
   assert.equal(prices.discountCents, 399)
@@ -67,8 +67,8 @@ test('a percentage coupon takes a share off the subtotal', () => {
 })
 
 test('a percentage coupon never takes more than the subtotal', () => {
-  const prices = priceWithCoupon(
-    coupon({ type: 'percent', percentOff: 150 }),
+  const prices = priceWithCoupons(
+    [coupon({ type: 'percent', percentOff: 150 })],
     { subtotalCents: 1995, zone: ZONE },
   )
   // The percentage is capped at 100, so the products are free; the shipping
@@ -79,8 +79,8 @@ test('a percentage coupon never takes more than the subtotal', () => {
 })
 
 test('the free-shipping threshold is judged after the discount', () => {
-  const prices = priceWithCoupon(
-    coupon({ type: 'percent', percentOff: 20 }),
+  const prices = priceWithCoupons(
+    [coupon({ type: 'percent', percentOff: 20 })],
     { subtotalCents: 2500, zone: ZONE },
   )
   // €25,00 - 20% is under the €25,00 threshold, so shipping is charged.
@@ -89,10 +89,53 @@ test('the free-shipping threshold is judged after the discount', () => {
 })
 
 test('an order without a coupon keeps the normal shipping', () => {
-  const prices = priceWithCoupon(null, { subtotalCents: 1995, zone: ZONE })
+  const prices = priceWithCoupons([], { subtotalCents: 1995, zone: ZONE })
   assert.equal(prices.discountCents, 0)
   assert.equal(prices.shippingCents, 699)
   assert.equal(prices.totalCents, 2694)
+})
+
+test('percentage codes stack on what is left, then amounts come off', () => {
+  const prices = priceWithCoupons(
+    [
+      coupon({ code: 'FIVE', type: 'fixed_amount', amountOffCents: 500 }),
+      coupon({ code: 'TEN', type: 'percent', percentOff: 10 }),
+      coupon({ code: 'TENMORE', type: 'percent', percentOff: 10 }),
+    ],
+    { subtotalCents: 10000, zone: ZONE },
+  )
+  // €100 - 10% = €90, - 10% = €81, - €5 = €76.
+  assert.deepEqual(
+    prices.discounts.map((entry) => [entry.code, entry.discountCents]),
+    [['FIVE', 500], ['TEN', 1000], ['TENMORE', 900]],
+  )
+  assert.equal(prices.discountCents, 2400)
+  assert.equal(prices.shippingCents, 0)
+  assert.equal(prices.totalCents, 7600)
+})
+
+test('stacked codes never take more than the subtotal', () => {
+  const prices = priceWithCoupons(
+    [
+      coupon({ code: 'HALF', type: 'percent', percentOff: 50 }),
+      coupon({ code: 'BIG', type: 'fixed_amount', amountOffCents: 5000 }),
+      coupon({ code: 'BIGGER', type: 'fixed_amount', amountOffCents: 5000 }),
+    ],
+    { subtotalCents: 1995, zone: ZONE },
+  )
+  assert.equal(prices.discountCents, 1995)
+  assert.deepEqual(prices.discounts.map((entry) => entry.discountCents), [998, 997, 0])
+  assert.equal(prices.totalCents, 699)
+})
+
+test('a free-shipping code stacks with a percentage code', () => {
+  const prices = priceWithCoupons(
+    [coupon(), coupon({ code: 'XMAS20', type: 'percent', percentOff: 20 })],
+    { subtotalCents: 1995, zone: ZONE },
+  )
+  assert.equal(prices.discountCents, 399)
+  assert.equal(prices.shippingCents, 0)
+  assert.equal(prices.totalCents, 1596)
 })
 
 test('a coupon that is not active, expired or used up is refused', () => {
@@ -155,7 +198,7 @@ function validate(code: string) {
   })
 }
 
-function checkout(items: object[], couponCode?: string) {
+function checkout(items: object[], ...couponCodes: string[]) {
   return app.inject({
     method: 'POST',
     url: '/api/checkout',
@@ -163,7 +206,7 @@ function checkout(items: object[], couponCode?: string) {
       items,
       customer: { firstName: 'Test', lastName: 'Customer', email: 'test@example.com' },
       shipping: { address: 'Test 1', city: 'Test', postalCode: '1000AA', country: 'Netherlands', countryCode: 'NL' },
-      ...(couponCode ? { couponCode } : {}),
+      ...(couponCodes.length > 0 ? { couponCodes } : {}),
     },
   })
 }
@@ -206,7 +249,7 @@ test('the checkout takes the shipping off with a free-shipping code', async () =
     redemption = data
     return { id: 'test-redemption' }
   })
-  let saved: { couponCode?: string; couponType?: string; discountCents?: number } | undefined
+  let saved: { couponCodes?: string[]; discountCents?: number } | undefined
   stub(prisma.order, 'create', async ({ data }: { data: typeof saved }) => {
     saved = data
     return { id: 'test-order', status: 'pending' }
@@ -221,9 +264,8 @@ test('the checkout takes the shipping off with a free-shipping code', async () =
   assert.equal(response.json().subtotalCents, 995)
   assert.equal(response.json().shippingCents, 0)
   assert.equal(response.json().totalCents, 995)
-  assert.equal(response.json().couponCode, 'GLOWFAM')
-  assert.equal(saved?.couponCode, 'GLOWFAM')
-  assert.equal(saved?.couponType, 'free_shipping')
+  assert.deepEqual(response.json().couponCodes, ['GLOWFAM'])
+  assert.deepEqual(saved?.couponCodes, ['GLOWFAM'])
   assert.equal(saved?.discountCents, 0)
   assert.equal(claimed, 1)
   assert.equal(redemption?.couponId, 'coupon_glowfam')
@@ -237,7 +279,7 @@ test('the checkout takes a percentage off the subtotal', async () => {
     coupon({ id: 'coupon_xmas', code: 'XMAS20', type: 'percent', percentOff: 20 }))
   stub(prisma.coupon, 'updateMany', async () => ({ count: 1 }))
   stub(prisma.couponRedemption, 'create', async () => ({ id: 'test-redemption' }))
-  let saved: { discountCents?: number; couponCode?: string } | undefined
+  let saved: { discountCents?: number; couponCodes?: string[] } | undefined
   stub(prisma.order, 'create', async ({ data }: { data: typeof saved }) => {
     saved = data
     return { id: 'test-order', status: 'pending' }
@@ -254,7 +296,7 @@ test('the checkout takes a percentage off the subtotal', async () => {
   assert.equal(response.json().shippingCents, 699)
   assert.equal(response.json().totalCents, 1495)
   assert.equal(saved?.discountCents, 199)
-  assert.equal(saved?.couponCode, 'XMAS20')
+  assert.deepEqual(saved?.couponCodes, ['XMAS20'])
 })
 
 test('the checkout refuses a code that does not exist', async () => {
@@ -267,6 +309,7 @@ test('the checkout refuses a code that does not exist', async () => {
   )
   assert.equal(response.statusCode, 400)
   assert.equal(response.json().couponInvalid, true)
+  assert.equal(response.json().couponCode, 'NOPE')
 })
 
 test('a one-time code can only be spent once', async () => {
@@ -313,4 +356,84 @@ test('a coupon is handed back when the payment never starts', async () => {
   assert.equal(response.statusCode, 502)
   assert.equal(released, 1)
   assert.equal(deleted, 1)
+})
+
+test('the checkout applies several codes and claims each of them', async () => {
+  mockCatalog()
+  mockOrderWrites()
+  const rows = {
+    GLOWFAM: coupon(),
+    XMAS20: coupon({ id: 'coupon_xmas', code: 'XMAS20', type: 'percent', percentOff: 20 }),
+  }
+  stub(prisma.coupon, 'findUnique', async ({ where }: { where: { code: keyof typeof rows } }) =>
+    rows[where.code] ?? null)
+  const claimed: string[] = []
+  stub(prisma.coupon, 'updateMany', async ({ where }: { where: { id: string } }) => {
+    claimed.push(where.id)
+    return { count: 1 }
+  })
+  const redeemed: string[] = []
+  stub(prisma.couponRedemption, 'create', async ({ data }: { data: { couponId: string } }) => {
+    redeemed.push(data.couponId)
+    return { id: 'test-redemption' }
+  })
+  let saved: { couponCodes?: string[]; discountCents?: number } | undefined
+  stub(prisma.order, 'create', async ({ data }: { data: typeof saved }) => {
+    saved = data
+    return { id: 'test-order', status: 'pending' }
+  })
+
+  // The same code twice counts once.
+  const response = await checkout(
+    [{ id: 'column', quantity: 1, variantId: 'column-small', colorId: 'pink' }],
+    'glowfam', 'XMAS20', 'GLOWFAM',
+  )
+
+  assert.equal(response.statusCode, 200, response.body)
+  assert.equal(response.json().discountCents, 199)
+  assert.equal(response.json().shippingCents, 0)
+  assert.equal(response.json().totalCents, 796)
+  assert.deepEqual(response.json().couponCodes, ['GLOWFAM', 'XMAS20'])
+  assert.deepEqual(saved?.couponCodes, ['GLOWFAM', 'XMAS20'])
+  assert.deepEqual(claimed, ['coupon_glowfam', 'coupon_xmas'])
+  assert.deepEqual(redeemed, ['coupon_glowfam', 'coupon_xmas'])
+})
+
+test('a used-up code among several is named so the others can stay', async () => {
+  mockCatalog()
+  mockOrderWrites()
+  stub(prisma.coupon, 'findUnique', async ({ where }: { where: { code: string } }) =>
+    where.code === 'ONCE'
+      ? coupon({ id: 'coupon_once', code: 'ONCE', maxUses: 1, usedCount: 0 })
+      : coupon())
+  stub(prisma.coupon, 'updateMany', async ({ where }: { where: { id: string } }) =>
+    ({ count: where.id === 'coupon_once' ? 0 : 1 }))
+  const response = await checkout(
+    [{ id: 'column', quantity: 1, variantId: 'column-small', colorId: 'pink' }],
+    'GLOWFAM', 'ONCE',
+  )
+  assert.equal(response.statusCode, 400)
+  assert.equal(response.json().couponInvalid, true)
+  assert.equal(response.json().couponCode, 'ONCE')
+})
+
+test('an older storefront sending a single code still works', async () => {
+  mockCatalog()
+  mockOrderWrites()
+  stub(prisma.coupon, 'findUnique', async () => coupon())
+  stub(prisma.coupon, 'updateMany', async () => ({ count: 1 }))
+  stub(prisma.couponRedemption, 'create', async () => ({ id: 'test-redemption' }))
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/checkout',
+    payload: {
+      items: [{ id: 'column', quantity: 1, variantId: 'column-small', colorId: 'pink' }],
+      customer: { firstName: 'Test', lastName: 'Customer', email: 'test@example.com' },
+      shipping: { address: 'Test 1', city: 'Test', postalCode: '1000AA', country: 'Netherlands', countryCode: 'NL' },
+      couponCode: 'GLOWFAM',
+    },
+  })
+  assert.equal(response.statusCode, 200, response.body)
+  assert.equal(response.json().shippingCents, 0)
+  assert.deepEqual(response.json().couponCodes, ['GLOWFAM'])
 })

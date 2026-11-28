@@ -161,12 +161,19 @@
   color: #a4502c;
 }
 
+.checkout-coupon-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
 .checkout-coupon-applied {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin: 1rem 0;
   padding: 0.7rem 0.9rem;
   border: 1px solid var(--line);
   border-radius: 12px;

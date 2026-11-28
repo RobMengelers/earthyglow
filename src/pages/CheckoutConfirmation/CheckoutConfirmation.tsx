@@ -152,7 +152,7 @@ export function CheckoutConfirmation() {
   const [params] = useSearchParams()
   const orderNumber = params.get('order')
   const isMock = params.get('mock') === '1'
-  const { clearCart, removeCoupon, items, coupon } = useCart()
+  const { clearCart, clearCoupons, items, coupons } = useCart()
   const copy = useCopy(confirmationCopy)
   const formatPrice = useFormatPrice()
   const [order, setOrder] = useState<OrderStatusResponse | null>(null)
@@ -160,11 +160,12 @@ export function CheckoutConfirmation() {
   const clearedRef = useRef(false)
   // Read inside the polling effect without restarting it when the cart loads.
   const itemsRef = useRef(items)
-  const couponRef = useRef(coupon?.code)
+  // Analytics takes one coupon string, so several codes are joined.
+  const couponRef = useRef(coupons.map((coupon) => coupon.code).join(','))
   useEffect(() => {
     itemsRef.current = items
-    couponRef.current = coupon?.code
-  }, [items, coupon])
+    couponRef.current = coupons.map((coupon) => coupon.code).join(',')
+  }, [items, coupons])
 
   // In mock mode (no Mollie key) settle the order once so pending -> paid works.
   useEffect(() => {
@@ -198,7 +199,7 @@ export function CheckoutConfirmation() {
             items: itemsRef.current.map(cartItemToAnalytics),
           })
           clearCart()
-          removeCoupon()
+          clearCoupons()
         }
       } catch {
         if (!cancelled) setFailed(true)
@@ -210,7 +211,7 @@ export function CheckoutConfirmation() {
       cancelled = true
       if (timer) window.clearTimeout(timer)
     }
-  }, [orderNumber, clearCart, removeCoupon])
+  }, [orderNumber, clearCart, clearCoupons])
 
   if (!orderNumber) {
     return (

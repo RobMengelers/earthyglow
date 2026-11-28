@@ -69,7 +69,7 @@ export type AdminOrder = {
   locale?: 'nl' | 'en' | 'de'
   id: string
   orderNumber: string
-  couponCode: string | null
+  couponCodes: string[]
   status: string
   subtotalCents: number
   shippingCents: number

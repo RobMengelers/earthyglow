@@ -111,7 +111,10 @@ function isMethodAvailable(method: PaymentMethodOption, country: string) {
 }
 
 export function Checkout() {
-  const { items, clearCart, coupon, removeCoupon } = useCart()
+  const { items, clearCart, coupons, removeCoupon, clearCoupons } = useCart()
+  const couponCodes = coupons.map((coupon) => coupon.code)
+  // Analytics takes one coupon string, so several codes are joined.
+  const analyticsCoupon = couponCodes.join(',')
   const locale = useLocale()
   const copy = useCopy(checkoutCopy)
   const [order, setOrder] = useState<OrderResult | null>(null)
@@ -136,10 +139,10 @@ export function Checkout() {
     trackEvent('begin_checkout', {
       currency: 'EUR',
       value: itemsValue(analyticsItems),
-      ...(coupon ? { coupon: coupon.code } : {}),
+      ...(analyticsCoupon ? { coupon: analyticsCoupon } : {}),
       items: analyticsItems,
     })
-  }, [items, coupon])
+  }, [items, analyticsCoupon])
 
   useEffect(() => {
     let cancelled = false
@@ -174,7 +177,7 @@ export function Checkout() {
       currency: 'EUR',
       value: itemsValue(analyticsItems),
       payment_type: paymentMethod,
-      ...(coupon ? { coupon: coupon.code } : {}),
+      ...(analyticsCoupon ? { coupon: analyticsCoupon } : {}),
       items: analyticsItems,
     })
 
@@ -199,7 +202,7 @@ export function Checkout() {
           notes: String(data.get('notes') ?? ''),
         },
         items,
-        ...(coupon ? { couponCode: coupon.code } : {}),
+        ...(couponCodes.length > 0 ? { couponCodes } : {}),
       })
 
       if (result.checkoutUrl) {
@@ -210,13 +213,17 @@ export function Checkout() {
 
       setOrder(result)
       clearCart()
-      removeCoupon()
+      clearCoupons()
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (submitError) {
       if (submitError instanceof CheckoutError && submitError.couponInvalid) {
-        // The code ran out or expired between applying and paying; drop it so
-        // the customer can pay without it.
-        removeCoupon()
+        // A code ran out or expired between applying and paying; drop it so
+        // the customer can pay with the other codes, or without.
+        if (submitError.couponCode) {
+          removeCoupon(submitError.couponCode)
+        } else {
+          clearCoupons()
+        }
       }
       setError(
         submitError instanceof Error

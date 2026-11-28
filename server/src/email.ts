@@ -143,10 +143,9 @@ type InvoiceData = {
   subtotalCents: number
   shippingCents: number
   totalCents: number
-  // The coupon that was applied, if any.
+  // The coupon codes that were applied, if any.
   discountCents: number
-  couponCode: string | null
-  couponType: string | null
+  couponCodes: string[]
   lines: InvoiceLine[]
 }
 
@@ -167,10 +166,9 @@ type InvoiceOrder = {
   subtotalCents: number
   shippingCents: number
   totalCents: number
-  // The coupon that was applied, if any.
+  // The coupon codes that were applied, if any.
   discountCents?: number
-  couponCode?: string | null
-  couponType?: string | null
+  couponCodes?: string[]
   customer: { firstName: string; lastName: string; email: string | null }
   items: {
     name: string
@@ -425,7 +423,7 @@ async function generateInvoicePdf(
   y -= 20
   if (data.discountCents > 0) {
     drawRight(
-      t.discount(data.couponCode ?? '—'),
+      t.discount(data.couponCodes.join(', ') || '—'),
       labelRight,
       y,
       10,
@@ -457,10 +455,10 @@ async function generateInvoicePdf(
   )
   // A free-shipping coupon takes nothing off the subtotal, so it is mentioned
   // under the totals instead of as a row.
-  if (data.couponCode && data.discountCents === 0) {
+  if (data.couponCodes.length > 0 && data.discountCents === 0) {
     y -= 14
     drawRight(
-      t.freeShippingCoupon(data.couponCode),
+      t.freeShippingCoupon(data.couponCodes.join(', ')),
       amountRight,
       y,
       8.5,
@@ -603,8 +601,7 @@ function buildInvoiceData(order: InvoiceOrder): InvoiceData {
     shippingCents: order.shippingCents,
     totalCents: order.totalCents,
     discountCents: order.discountCents ?? 0,
-    couponCode: order.couponCode ?? null,
-    couponType: order.couponType ?? null,
+    couponCodes: order.couponCodes ?? [],
     lines: order.items.map((item) => ({
       name: describeLine(item.name, item.variantLabel, item.colorLabel, locale),
       quantity: item.quantity,

@@ -97,18 +97,19 @@ model Coupon {
   redemptions CouponRedemption[]
 }
 
-// Which orders used which coupon. One row per order that used a code, so a
-// one-time code can be spent exactly once and the shop can see what a code
-// brought in.
+// Which orders used which coupon. One row per code an order used (an order
+// can carry several codes, but each code only once), so a one-time code can
+// be spent exactly once and the shop can see what a code brought in.
 model CouponRedemption {
   id        String   @id @default(uuid())
   couponId  String
   coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
-  orderId   String   @unique
+  orderId   String
   order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
   @@unique([couponId, orderId])
+  @@index([orderId])
 }
 
 model Customer {
@@ -136,12 +137,11 @@ model Order {
   subtotalCents          Int
   shippingCents          Int
   totalCents             Int
-  // The coupon that was applied, if any. A free-shipping coupon leaves
-  // discountCents at 0 and takes the shipping to 0 instead; a percentage or
-  // amount coupon takes the money off the subtotal. Either way the total is
-  // subtotal - discount + shipping.
-  couponCode             String?
-  couponType             CouponType?
+  // The coupon codes that were applied, in the order they were entered. A
+  // free-shipping code takes the shipping to 0; percentage and amount codes
+  // take money off the subtotal, together making up discountCents. Either
+  // way the total is subtotal - discount + shipping.
+  couponCodes            String[]          @default([])
   discountCents          Int               @default(0)
   currency               String            @default("EUR")
   // The storefront language of the order (nl, en or de): it picks the language
@@ -172,8 +172,8 @@ model Order {
 
   items OrderItem[]
 
-  // The coupon this order used, if any.
-  couponRedemption CouponRedemption?
+  // The coupons this order used.
+  couponRedemptions CouponRedemption[]
 
   // The admin list and dashboard order by createdAt desc, and the revenue
   // windows filter on status + paidAt; these cover both.

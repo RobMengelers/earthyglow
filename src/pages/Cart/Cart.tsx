@@ -60,8 +60,8 @@ export function Cart() {
     items,
     itemCount,
     subtotalCents,
-    discountCents,
-    coupon,
+    couponDiscounts,
+    coupons,
     clearCart,
   } = useCart()
   const locale = useLocale()
@@ -125,17 +125,18 @@ export function Cart() {
                     <span>{cart.subtotal}</span>
                     <span>{formatPrice(subtotalCents)}</span>
                   </div>
-                  {coupon && (
-                    <div className="cart-totals-row">
-                      <span>{cart.coupon}</span>
-                      <span>
-                        {coupon.code} —{' '}
-                        {discountCents > 0
-                          ? `-${formatPrice(discountCents)}`
-                          : couponSummary(coupon, locale)}
-                      </span>
-                    </div>
-                  )}
+                  {coupons.map((coupon, index) => {
+                    const off = couponDiscounts[index]?.discountCents ?? 0
+                    return (
+                      <div key={coupon.code} className="cart-totals-row">
+                        <span>{cart.coupon}</span>
+                        <span>
+                          {coupon.code} —{' '}
+                          {off > 0 ? `-${formatPrice(off)}` : couponSummary(coupon, locale)}
+                        </span>
+                      </div>
+                    )
+                  })}
                   <div className="cart-totals-row">
                     <span>{cart.shipping}</span>
                     <span className="cart-totals-muted">{cart.atCheckout}</span>

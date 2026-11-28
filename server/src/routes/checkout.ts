@@ -3,9 +3,11 @@ import { PaymentLineType } from '@mollie/api-client'
 import { z } from 'zod'
 import {
   COUPON_CODE_MAX_LENGTH,
+  MAX_COUPONS_PER_ORDER,
   couponProblem,
   normalizeCouponCode,
-  priceWithCoupon,
+  priceWithCoupons,
+  type Coupon,
 } from '../coupon.js'
 import { createPayment } from '../mollie.js'
 import { createOrderNumber } from '../order-number.js'
@@ -84,10 +86,23 @@ const bodySchema = z.object({
       .transform((value) => value.toUpperCase()),
   }),
   notes: z.string().trim().max(500).optional().default(''),
+  couponCodes: z
+    .array(z.string().trim().min(1).max(COUPON_CODE_MAX_LENGTH))
+    .max(MAX_COUPONS_PER_ORDER)
+    .optional()
+    .default([]),
+  // The single code older storefronts send; it joins the list above.
   couponCode: z.string().trim().min(1).max(COUPON_CODE_MAX_LENGTH).optional(),
   paymentMethod: z.string().trim().min(2).max(40).optional(),
   locale: z.enum(LOCALES).optional().default('en'),
 })
+
+// A code ran out between validating it and claiming it.
+class CouponExhaustedError extends Error {
+  constructor(readonly code: string) {
+    super('coupon-exhausted')
+  }
+}
 
 export async function checkoutRoutes(app: FastifyInstance) {
   app.post('/api/checkout', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
@@ -103,7 +118,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
       })
     }
 
-    const { items, customer, shipping, notes, couponCode, paymentMethod, locale } =
+    const { items, customer, shipping, notes, couponCodes, couponCode, paymentMethod, locale } =
       parsed.data
     const t = MESSAGES[locale]
 
@@ -181,28 +196,39 @@ export async function checkoutRoutes(app: FastifyInstance) {
         ? SHIPPING_ZONES.netherlands
         : SHIPPING_ZONES.international
 
-    // The coupon is validated here, not on the storefront: the code the
+    // The coupons are validated here, not on the storefront: every code the
     // customer typed is checked against the database right before the order is
-    // priced, so a code that expired or ran out is never honoured.
-    let coupon = null
-    if (couponCode) {
-      const code = normalizeCouponCode(couponCode)
-      coupon = await prisma.coupon.findUnique({ where: { code } })
+    // priced, so a code that expired or ran out is never honoured. A refusal
+    // names the code, so the storefront can drop that one and keep the rest.
+    const codes = [
+      ...new Set(
+        [...couponCodes, ...(couponCode ? [couponCode] : [])].map(normalizeCouponCode),
+      ),
+    ]
+    if (codes.length > MAX_COUPONS_PER_ORDER) {
+      return reply.code(400).send({ error: t.couponTooMany })
+    }
+    const coupons: Coupon[] = []
+    for (const code of codes) {
+      const coupon = await prisma.coupon.findUnique({ where: { code } })
       if (!coupon) {
         return reply
           .code(400)
-          .send({ error: t.couponInvalid, couponInvalid: true })
+          .send({ error: t.couponInvalid, couponInvalid: true, couponCode: code })
       }
       const problem = couponProblem(coupon, new Date(), locale)
       if (problem) {
-        return reply.code(400).send({ error: problem, couponInvalid: true })
+        return reply
+          .code(400)
+          .send({ error: problem, couponInvalid: true, couponCode: code })
       }
+      coupons.push(coupon)
     }
 
-    const { discountCents, shippingCents, totalCents } = priceWithCoupon(coupon, {
-      subtotalCents,
-      zone,
-    })
+    const { discountCents, shippingCents, totalCents, discounts } = priceWithCoupons(
+      coupons,
+      { subtotalCents, zone },
+    )
     const orderNumber = createOrderNumber()
 
     if (paymentMethod === 'klarna' && !KLARNA_COUNTRIES.has(shipping.countryCode)) {
@@ -236,19 +262,17 @@ export async function checkoutRoutes(app: FastifyInstance) {
                   },
                 ]
               : []),
-            ...(discountCents > 0
-              ? [
-                  {
-                    type: PaymentLineType.discount,
-                    description: t.coupon(coupon?.code ?? ''),
-                    quantity: 1,
-                    unitPrice: mollieAmount(-discountCents),
-                    totalAmount: mollieAmount(-discountCents),
-                    vatRate: `${VAT_RATE}.00`,
-                    vatAmount: mollieAmount(-vatCentsIncluded(discountCents)),
-                  },
-                ]
-              : []),
+            ...discounts
+              .filter((entry) => entry.discountCents > 0)
+              .map((entry) => ({
+                type: PaymentLineType.discount,
+                description: t.coupon(entry.code),
+                quantity: 1,
+                unitPrice: mollieAmount(-entry.discountCents),
+                totalAmount: mollieAmount(-entry.discountCents),
+                vatRate: `${VAT_RATE}.00`,
+                vatAmount: mollieAmount(-vatCentsIncluded(entry.discountCents)),
+              })),
           ]
         : undefined
 
@@ -277,7 +301,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
           }
         : undefined
 
-    // The order id, so a failed payment can hand the coupon back.
+    // The order id, so a failed payment can hand the coupons back.
     let orderId: string | undefined
 
     try {
@@ -298,10 +322,11 @@ export async function checkoutRoutes(app: FastifyInstance) {
       })
 
       const order = await db.$transaction(async (tx) => {
-        if (coupon) {
-          // Claiming the code is atomic: the update only lands while the code
+        for (const coupon of coupons) {
+          // Claiming a code is atomic: the update only lands while the code
           // still has uses left, so two checkouts can never spend the same
-          // one-time code.
+          // one-time code. If one code is gone the whole transaction rolls
+          // back, so none of the others are spent either.
           const claimed = await tx.coupon.updateMany({
             where:
               coupon.maxUses === null
@@ -310,7 +335,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
             data: { usedCount: { increment: 1 } },
           })
           if (claimed.count !== 1) {
-            throw new Error('coupon-exhausted')
+            throw new CouponExhaustedError(coupon.code)
           }
         }
 
@@ -331,8 +356,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
             country: shipping.country,
             notes: notes || null,
             paymentMethod: paymentMethod ?? null,
-            couponCode: coupon?.code ?? null,
-            couponType: coupon?.type ?? null,
+            couponCodes: coupons.map((coupon) => coupon.code),
             items: {
               create: lines.map((line, index) => ({
                 productId: line.product.id,
@@ -350,7 +374,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
           },
         })
 
-        if (coupon) {
+        for (const coupon of coupons) {
           await tx.couponRedemption.create({
             data: { couponId: coupon.id, orderId: created.id },
           })
@@ -384,32 +408,35 @@ export async function checkoutRoutes(app: FastifyInstance) {
         shippingCents,
         totalCents,
         discountCents,
-        couponCode: coupon?.code ?? null,
+        couponCodes: coupons.map((coupon) => coupon.code),
         checkoutUrl: payment.checkoutUrl,
       })
     } catch (error) {
       request.log.error(error, 'Checkout failed')
 
-      if (error instanceof Error && error.message === 'coupon-exhausted') {
+      if (error instanceof CouponExhaustedError) {
         return reply.code(400).send({
           error: t.couponUsed,
           couponInvalid: true,
+          couponCode: error.code,
         })
       }
 
       // The payment never started, so the order was never paid. Hand the
-      // coupon back so the customer can try again with the same code.
-      if (coupon && orderId) {
+      // coupons back so the customer can try again with the same codes.
+      if (coupons.length > 0 && orderId) {
         await prisma
           .$transaction(async (tx) => {
             await tx.couponRedemption.deleteMany({ where: { orderId } })
-            await tx.coupon.update({
-              where: { id: coupon.id },
-              data: { usedCount: { decrement: 1 } },
-            })
+            for (const coupon of coupons) {
+              await tx.coupon.update({
+                where: { id: coupon.id },
+                data: { usedCount: { decrement: 1 } },
+              })
+            }
           })
           .catch((releaseError) => {
-            request.log.error(releaseError, 'Could not release the coupon')
+            request.log.error(releaseError, 'Could not release the coupons')
           })
       }
 

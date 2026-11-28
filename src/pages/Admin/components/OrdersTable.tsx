@@ -324,10 +324,10 @@ function OrderDetail({ order, onItemChecked }: { order: AdminOrder; onItemChecke
         <h3>Payment</h3>
         <p>{paymentLabel(order)}</p>
         <dl className="admin-detail-list">
-          {order.couponCode && (
+          {order.couponCodes.length > 0 && (
             <div>
-              <dt>Coupon code</dt>
-              <dd>{order.couponCode}</dd>
+              <dt>{order.couponCodes.length > 1 ? 'Coupon codes' : 'Coupon code'}</dt>
+              <dd>{order.couponCodes.join(', ')}</dd>
             </div>
           )}
           <div>

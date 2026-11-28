@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { calcTotals, shippingZoneForCountry } from '../../../cart/CartContext'
+import { MAX_COUPONS, calcTotals, shippingZoneForCountry } from '../../../cart/CartContext'
 import { couponSummary } from '../../../cart/coupons'
 import { defineCopy, Link, useCopy, useFormatPrice, useLocale } from '../../../i18n'
 import { optionLabel } from '../../../i18n/options'
@@ -61,14 +61,14 @@ export function OrderSummary({ country }: { country: string }) {
   const {
     items,
     itemCount,
-    coupon,
+    coupons,
     couponError,
     couponPending,
     applyCoupon,
     removeCoupon,
   } = useCart()
   const zone = shippingZoneForCountry(country)
-  const zoneTotals = calcTotals(items, zone, coupon)
+  const zoneTotals = calcTotals(items, zone, coupons)
   const hasCountry = country !== ''
   const [code, setCode] = useState('')
 
@@ -108,20 +108,26 @@ export function OrderSummary({ country }: { country: string }) {
           {copy.pickCountry}
         </p>
       )}
-      {coupon ? (
-        <p className="checkout-coupon-applied">
-          <span>
-            <strong>{coupon.code}</strong> — {couponSummary(coupon, locale)}
-          </span>
-          <button
-            type="button"
-            className="checkout-coupon-remove"
-            onClick={removeCoupon}
-          >
-            {copy.remove}
-          </button>
-        </p>
-      ) : (
+      {coupons.length > 0 && (
+        <ul className="checkout-coupon-list">
+          {coupons.map((coupon) => (
+            <li key={coupon.code} className="checkout-coupon-applied">
+              <span>
+                <strong>{coupon.code}</strong> — {couponSummary(coupon, locale)}
+              </span>
+              <button
+                type="button"
+                className="checkout-coupon-remove"
+                onClick={() => removeCoupon(coupon.code)}
+                aria-label={`${copy.remove} ${coupon.code}`}
+              >
+                {copy.remove}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {coupons.length < MAX_COUPONS && (
         <form className="checkout-coupon" onSubmit={handleApply}>
           <label className="checkout-coupon-label" htmlFor="coupon-code">
             {copy.coupon}
@@ -158,12 +164,14 @@ export function OrderSummary({ country }: { country: string }) {
           <span>{copy.subtotal} ({itemCount})</span>
           <span>{formatPrice(zoneTotals.subtotalCents)}</span>
         </div>
-        {zoneTotals.discountCents > 0 && (
-          <div className="cart-totals-row">
-            <span>{copy.discount} ({coupon?.code})</span>
-            <span>-{formatPrice(zoneTotals.discountCents)}</span>
-          </div>
-        )}
+        {zoneTotals.couponDiscounts
+          .filter((entry) => entry.discountCents > 0)
+          .map((entry) => (
+            <div key={entry.code} className="cart-totals-row">
+              <span>{copy.discount} ({entry.code})</span>
+              <span>-{formatPrice(entry.discountCents)}</span>
+            </div>
+          ))}
         <div className="cart-totals-row">
           <span>{copy.shipping}</span>
           {hasCountry ? (

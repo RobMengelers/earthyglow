@@ -44,11 +44,11 @@ type ShippingProgressProps = {
 }
 
 export function ShippingProgress({ className, zone }: ShippingProgressProps) {
-  const { subtotalCents, discountCents, coupon } = useCart()
+  const { subtotalCents, discountCents, coupons } = useCart()
   const copy = useCopy(progressCopy)
   const formatPrice = useFormatPrice()
   const activeZone = zone ?? DEFAULT_ZONE
-  const freeShippingByCoupon = coupon?.type === 'free_shipping'
+  const freeShippingCoupon = coupons.find((coupon) => coupon.type === 'free_shipping')
   // The threshold is judged on what the customer pays for the products, so a
   // percentage code that drops the order below the threshold still costs
   // shipping.
@@ -63,13 +63,13 @@ export function ShippingProgress({ className, zone }: ShippingProgressProps) {
     100,
   )
 
-  if (freeShippingByCoupon) {
+  if (freeShippingCoupon) {
     // The coupon already covers the shipping, so the progress towards the
     // free-shipping threshold would only confuse.
     return (
       <div className={className ? `shipping-progress ${className}` : 'shipping-progress'}>
         <p className="shipping-progress-text">
-          <strong>{copy.free}</strong> {copy.withCode} {coupon.code}
+          <strong>{copy.free}</strong> {copy.withCode} {freeShippingCoupon.code}
         </p>
         <p className="shipping-progress-note">{copy.noCost}</p>
       </div>
