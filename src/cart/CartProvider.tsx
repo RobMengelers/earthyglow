@@ -7,11 +7,12 @@ import {
 } from 'react'
 import { getProduct, type Product, type ProductColor, type ProductVariant } from '../data/products'
 import { fetchCatalog, reconcileCatalogItems } from './catalog'
-import { INVALID_COUPON, validateCoupon } from './coupons'
+import { COUPON_ALREADY_APPLIED, INVALID_COUPON, TOO_MANY_COUPONS, validateCoupon } from './coupons'
 import { useLocale } from '../i18n'
 import { centsToEuros, trackEvent } from '../lib/analytics'
 import {
   CartContext,
+  MAX_COUPONS,
   calcTotals,
   type AppliedCoupon,
   type CartContextValue,
@@ -19,7 +20,10 @@ import {
 } from './CartContext'
 
 const STORAGE_KEY = 'earthyglow-cart-v1'
-const COUPON_STORAGE_KEY = 'earthyglow-coupon-v1'
+const COUPON_STORAGE_KEY = 'earthyglow-coupons-v2'
+// Where a single code was kept before several could be applied; read once so
+// a code typed before the update is not lost.
+const LEGACY_COUPON_STORAGE_KEY = 'earthyglow-coupon-v1'
 
 function isCartItem(value: unknown): value is CartItem {
   if (typeof value !== 'object' || value === null) return false
@@ -61,29 +65,43 @@ function loadItems(): CartItem[] {
   }
 }
 
-// The coupon is remembered so a customer who typed a code does not have to
+// The coupons are remembered so a customer who typed a code does not have to
 // type it again after a reload. It is only a convenience: the checkout sends
-// the code along and the server checks it again.
-function loadCoupon(): AppliedCoupon | null {
+// the codes along and the server checks them again.
+function toAppliedCoupon(value: unknown): AppliedCoupon | null {
+  if (typeof value !== 'object' || value === null) return null
+  const coupon = value as Partial<AppliedCoupon>
+  if (typeof coupon.code !== 'string' || typeof coupon.type !== 'string') {
+    return null
+  }
+  return {
+    code: coupon.code,
+    type: coupon.type as AppliedCoupon['type'],
+    percentOff: coupon.percentOff ?? null,
+    amountOffCents: coupon.amountOffCents ?? null,
+    summary: coupon.summary ?? '',
+    description: coupon.description ?? null,
+  }
+}
+
+function loadCoupons(): AppliedCoupon[] {
   try {
     const raw = localStorage.getItem(COUPON_STORAGE_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null) return null
-    const coupon = parsed as Partial<AppliedCoupon>
-    if (typeof coupon.code !== 'string' || typeof coupon.type !== 'string') {
-      return null
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      if (!Array.isArray(parsed)) return []
+      return parsed
+        .map(toAppliedCoupon)
+        .filter((coupon): coupon is AppliedCoupon => coupon !== null)
+        .slice(0, MAX_COUPONS)
     }
-    return {
-      code: coupon.code,
-      type: coupon.type as AppliedCoupon['type'],
-      percentOff: coupon.percentOff ?? null,
-      amountOffCents: coupon.amountOffCents ?? null,
-      summary: coupon.summary ?? '',
-      description: coupon.description ?? null,
-    }
+    const legacy = localStorage.getItem(LEGACY_COUPON_STORAGE_KEY)
+    if (!legacy) return []
+    localStorage.removeItem(LEGACY_COUPON_STORAGE_KEY)
+    const coupon = toAppliedCoupon(JSON.parse(legacy))
+    return coupon ? [coupon] : []
   } catch {
-    return null
+    return []
   }
 }
 
@@ -94,7 +112,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([])
   const [hydrated, setHydrated] = useState(false)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
-  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null)
+  const [coupons, setCoupons] = useState<AppliedCoupon[]>([])
   const locale = useLocale()
   const [couponError, setCouponError] = useState<string | null>(null)
   const [couponPending, setCouponPending] = useState(false)
@@ -104,7 +122,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     // client render both start empty so hydration matches.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- post-mount hydration from localStorage
     setItems(loadItems())
-    setCoupon(loadCoupon())
+    setCoupons(loadCoupons())
     setHydrated(true)
   }, [])
 
@@ -120,15 +138,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return
     try {
-      if (coupon) {
-        localStorage.setItem(COUPON_STORAGE_KEY, JSON.stringify(coupon))
+      if (coupons.length > 0) {
+        localStorage.setItem(COUPON_STORAGE_KEY, JSON.stringify(coupons))
       } else {
         localStorage.removeItem(COUPON_STORAGE_KEY)
       }
     } catch {
-      // Storage can be unavailable (private mode); the coupon still works.
+      // Storage can be unavailable (private mode); the coupons still work.
     }
-  }, [coupon, hydrated])
+  }, [coupons, hydrated])
 
   // Reconcile line-item prices against the server catalog. Prices may have
   // changed since the item was added (or the client was tampered with); the
@@ -225,16 +243,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const clearCart = useCallback(() => setItems([]), [])
 
   // Applying a code asks the API first: only the API knows whether a code is
-  // expired, used up or not active at all.
+  // expired, used up or not active at all. A code that does not work leaves
+  // the codes already applied alone.
   const applyCoupon = useCallback(async (code: string) => {
+    const normalized = code.trim().toUpperCase()
+    if (coupons.some((coupon) => coupon.code === normalized)) {
+      setCouponError(COUPON_ALREADY_APPLIED[locale])
+      return false
+    }
+    if (coupons.length >= MAX_COUPONS) {
+      setCouponError(TOO_MANY_COUPONS[locale])
+      return false
+    }
     setCouponPending(true)
     setCouponError(null)
     try {
       const validated = await validateCoupon(code, locale)
-      setCoupon(validated)
+      setCoupons((current) =>
+        current.some((coupon) => coupon.code === validated.code)
+          ? current
+          : [...current, validated],
+      )
       return true
     } catch (error) {
-      setCoupon(null)
       setCouponError(
         error instanceof Error
           ? error.message
@@ -244,10 +275,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } finally {
       setCouponPending(false)
     }
-  }, [locale])
+  }, [coupons, locale])
 
-  const removeCoupon = useCallback(() => {
-    setCoupon(null)
+  const removeCoupon = useCallback((code: string) => {
+    setCoupons((current) => current.filter((coupon) => coupon.code !== code))
+    setCouponError(null)
+  }, [])
+
+  const clearCoupons = useCallback(() => {
+    setCoupons([])
     setCouponError(null)
     try {
       localStorage.removeItem(COUPON_STORAGE_KEY)
@@ -260,7 +296,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return {
       items,
       itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
-      ...calcTotals(items, undefined, coupon),
+      ...calcTotals(items, undefined, coupons),
       isDrawerOpen,
       openDrawer,
       closeDrawer,
@@ -268,15 +304,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem,
       updateQuantity,
       clearCart,
-      coupon,
+      coupons,
       couponError,
       couponPending,
       applyCoupon,
       removeCoupon,
+      clearCoupons,
     }
   }, [
     items,
-    coupon,
+    coupons,
     couponError,
     couponPending,
     isDrawerOpen,
@@ -288,6 +325,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     clearCart,
     applyCoupon,
     removeCoupon,
+    clearCoupons,
   ])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

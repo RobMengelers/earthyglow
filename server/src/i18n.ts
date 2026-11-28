@@ -84,6 +84,7 @@ type Messages = {
   couponNotYet: string
   couponExpired: string
   couponUsed: string
+  couponTooMany: string
   klarnaCountry: string
   paymentFailed: string
   contactFailed: string
@@ -108,6 +109,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     couponNotYet: 'This coupon code is not active yet.',
     couponExpired: 'This coupon code has expired.',
     couponUsed: 'This coupon code has already been used.',
+    couponTooMany: 'You can use at most 5 coupon codes per order.',
     klarnaCountry: 'Klarna is not available for the selected shipping country. Please choose another payment method.',
     paymentFailed: 'Could not start the payment',
     contactFailed: 'Message could not be sent right now, please try again later',
@@ -130,6 +132,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     couponNotYet: 'Deze kortingscode is nog niet actief.',
     couponExpired: 'Deze kortingscode is verlopen.',
     couponUsed: 'Deze kortingscode is al gebruikt.',
+    couponTooMany: 'Je kunt maximaal 5 kortingscodes per bestelling gebruiken.',
     klarnaCountry: 'Klarna is niet beschikbaar voor het gekozen verzendland. Kies een andere betaalmethode.',
     paymentFailed: 'De betaling kon niet worden gestart',
     contactFailed: 'Je bericht kon nu niet worden verstuurd. Probeer het later nog eens.',
@@ -152,6 +155,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     couponNotYet: 'Dieser Gutscheincode ist noch nicht aktiv.',
     couponExpired: 'Dieser Gutscheincode ist abgelaufen.',
     couponUsed: 'Dieser Gutscheincode wurde bereits verwendet.',
+    couponTooMany: 'Du kannst höchstens 5 Gutscheincodes pro Bestellung verwenden.',
     klarnaCountry: 'Klarna ist für das gewählte Lieferland nicht verfügbar. Bitte wähle eine andere Zahlungsart.',
     paymentFailed: 'Die Zahlung konnte nicht gestartet werden',
     contactFailed: 'Deine Nachricht konnte gerade nicht gesendet werden. Bitte versuche es später noch einmal.',

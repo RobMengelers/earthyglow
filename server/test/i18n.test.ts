@@ -190,8 +190,7 @@ test('the invoice PDF renders in Dutch and German', async () => {
       shippingCents: 1295,
       totalCents: 3285,
       discountCents: 0,
-      couponCode: null,
-      couponType: null,
+      couponCodes: [],
       customer: { firstName: 'Jürgen', lastName: 'Groß', email: 'j@example.de' },
       items: [
         { name: 'Column candle', variantLabel: 'Large', colorLabel: 'White', quantity: 2, unitPriceCents: 995, lineTotalCents: 1990 },

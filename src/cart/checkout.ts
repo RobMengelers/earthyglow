@@ -19,8 +19,8 @@ export type OrderPayload = {
   details: CheckoutDetails
   items: CartItem[]
   paymentMethod?: string
-  // The coupon code the customer entered. The API checks it again.
-  couponCode?: string
+  // The coupon codes the customer entered. The API checks them again.
+  couponCodes?: string[]
   /** The language the customer shopped in: it picks the Mollie page, emails and invoice language. */
   locale: Locale
 }
@@ -37,21 +37,23 @@ export type OrderResult = {
   subtotalCents?: number
   shippingCents?: number
   discountCents?: number
-  couponCode?: string | null
+  couponCodes?: string[]
   totalCents?: number
   checkoutUrl?: string | null
 }
 
-// An error from the API. `couponInvalid` says the code the customer used is
-// no longer good, so the storefront can drop it and let them try again
-// without it.
+// An error from the API. `couponInvalid` says a code the customer used is
+// no longer good, and `couponCode` which one, so the storefront can drop that
+// code and let them try again with the rest.
 export class CheckoutError extends Error {
   couponInvalid: boolean
+  couponCode: string | null
 
-  constructor(message: string, couponInvalid = false) {
+  constructor(message: string, couponInvalid = false, couponCode: string | null = null) {
     super(message)
     this.name = 'CheckoutError'
     this.couponInvalid = couponInvalid
+    this.couponCode = couponCode
   }
 }
 
@@ -88,7 +90,7 @@ async function postToApi(payload: OrderPayload): Promise<OrderResult> {
       notes: details.notes,
       paymentMethod: payload.paymentMethod,
       locale: payload.locale,
-      ...(payload.couponCode ? { couponCode: payload.couponCode } : {}),
+      ...(payload.couponCodes?.length ? { couponCodes: payload.couponCodes } : {}),
     }),
   })
 
@@ -96,10 +98,12 @@ async function postToApi(payload: OrderPayload): Promise<OrderResult> {
     const body = (await response.json().catch(() => null)) as {
       error?: string
       couponInvalid?: boolean
+      couponCode?: string
     } | null
     throw new CheckoutError(
       body?.error ?? PAYMENT_FAILED[payload.locale],
       Boolean(body?.couponInvalid),
+      body?.couponCode ?? null,
     )
   }
 

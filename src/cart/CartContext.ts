@@ -22,9 +22,11 @@ export type CartItem = {
 export type CartTotals = {
   subtotalCents: number
   shippingCents: number
-  // Money the coupon takes off the subtotal. A free-shipping coupon leaves
+  // Money the coupons take off the subtotal. A free-shipping coupon leaves
   // this at 0 and takes the shipping to 0 instead.
   discountCents: number
+  // What each applied code takes off, in the order the codes were applied.
+  couponDiscounts: CouponDiscount[]
   totalCents: number
   shippingRemainingCents: number
   hasFreeShipping: boolean
@@ -33,6 +35,11 @@ export type CartTotals = {
 // What a coupon code does. The storefront mirrors the API here; the server
 // always recomputes the totals itself.
 export type CouponType = 'free_shipping' | 'percent' | 'fixed_amount'
+
+export type CouponDiscount = { code: string; discountCents: number }
+
+// How many codes one order can carry. Mirrors the API.
+export const MAX_COUPONS = 5
 
 // A coupon the customer entered and the API confirmed.
 export type AppliedCoupon = {
@@ -54,11 +61,12 @@ export type CartContextValue = CartTotals & {
   removeItem: (id: string) => void
   updateQuantity: (id: string, quantity: number) => void
   clearCart: () => void
-  coupon: AppliedCoupon | null
+  coupons: AppliedCoupon[]
   couponError: string | null
   couponPending: boolean
   applyCoupon: (code: string) => Promise<boolean>
-  removeCoupon: () => void
+  removeCoupon: (code: string) => void
+  clearCoupons: () => void
 }
 
 export type ShippingZone = {
@@ -92,39 +100,51 @@ export function shippingZoneForCountry(countryCode: string): ShippingZone {
     : SHIPPING_ZONES.international
 }
 
-// The money a coupon takes off the subtotal. Mirrors the server, which is the
-// one that decides what the customer actually pays.
-export function couponDiscount(
-  coupon: AppliedCoupon | null | undefined,
+// What each code takes off the subtotal. Mirrors the server, which is the one
+// that decides what the customer actually pays: percentages come off first,
+// each from what is left, then fixed amounts, never more than the subtotal.
+export function couponDiscounts(
+  coupons: AppliedCoupon[],
   subtotalCents: number,
-): number {
-  if (!coupon) return 0
-  if (coupon.type === 'percent') {
+): CouponDiscount[] {
+  const amounts = new Map<AppliedCoupon, number>()
+  let remaining = subtotalCents
+  for (const coupon of coupons) {
+    if (coupon.type !== 'percent') continue
     const percent = Math.min(Math.max(coupon.percentOff ?? 0, 0), 100)
-    return Math.min(subtotalCents, Math.round((subtotalCents * percent) / 100))
+    const off = Math.min(remaining, Math.round((remaining * percent) / 100))
+    amounts.set(coupon, off)
+    remaining -= off
   }
-  if (coupon.type === 'fixed_amount') {
-    return Math.min(subtotalCents, Math.max(coupon.amountOffCents ?? 0, 0))
+  for (const coupon of coupons) {
+    if (coupon.type !== 'fixed_amount') continue
+    const off = Math.min(remaining, Math.max(coupon.amountOffCents ?? 0, 0))
+    amounts.set(coupon, off)
+    remaining -= off
   }
-  return 0
+  return coupons.map((coupon) => ({
+    code: coupon.code,
+    discountCents: amounts.get(coupon) ?? 0,
+  }))
 }
 
 export function calcTotals(
   items: CartItem[],
   zone: ShippingZone = DEFAULT_ZONE,
-  coupon?: AppliedCoupon | null,
+  coupons: AppliedCoupon[] = [],
 ): CartTotals {
   const subtotalCents = items.reduce(
     (sum, item) => sum + item.priceCents * item.quantity,
     0,
   )
-  const discountCents = couponDiscount(coupon, subtotalCents)
+  const discounts = couponDiscounts(coupons, subtotalCents)
+  const discountCents = discounts.reduce((sum, entry) => sum + entry.discountCents, 0)
   // The free-shipping threshold is judged on what the customer pays for the
   // products, so a percentage code that drops the order below the threshold
   // still costs shipping.
   const shippingBaseCents = Math.max(0, subtotalCents - discountCents)
   const hasFreeShipping = shippingBaseCents >= zone.freeThresholdCents
-  const freeShippingByCoupon = coupon?.type === 'free_shipping'
+  const freeShippingByCoupon = coupons.some((coupon) => coupon.type === 'free_shipping')
   const shippingCents =
     subtotalCents === 0 || hasFreeShipping || freeShippingByCoupon
       ? 0
@@ -134,6 +154,7 @@ export function calcTotals(
     subtotalCents,
     shippingCents,
     discountCents,
+    couponDiscounts: discounts,
     totalCents: subtotalCents - discountCents + shippingCents,
     shippingRemainingCents: Math.max(
       zone.freeThresholdCents - shippingBaseCents,

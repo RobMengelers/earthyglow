@@ -14,8 +14,8 @@ export function CartDrawer() {
     items,
     itemCount,
     subtotalCents,
-    discountCents,
-    coupon,
+    couponDiscounts,
+    coupons,
     isDrawerOpen,
     closeDrawer,
   } = useCart()
@@ -99,17 +99,18 @@ export function CartDrawer() {
                 <span>{copy.shipping}</span>
                 <span className="cart-totals-muted">{copy.atCheckout}</span>
               </div>
-              {coupon && (
-                <div className="cart-totals-row">
-                  <span>{copy.coupon}</span>
-                  <span>
-                    {coupon.code} —{' '}
-                    {discountCents > 0
-                      ? `-${formatPrice(discountCents)}`
-                      : couponSummary(coupon, locale)}
-                  </span>
-                </div>
-              )}
+              {coupons.map((coupon, index) => {
+                const off = couponDiscounts[index]?.discountCents ?? 0
+                return (
+                  <div key={coupon.code} className="cart-totals-row">
+                    <span>{copy.coupon}</span>
+                    <span>
+                      {coupon.code} —{' '}
+                      {off > 0 ? `-${formatPrice(off)}` : couponSummary(coupon, locale)}
+                    </span>
+                  </div>
+                )
+              })}
               <div className="cart-totals-row cart-totals-total">
                 <span>{copy.total}</span>
                 <span className="cart-totals-muted">{copy.atCheckout}</span>
