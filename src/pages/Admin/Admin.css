@@ -1575,6 +1575,49 @@
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr) 4.5rem 2rem;
 }
 
+/* A custom tester item's own materials, listed under its line. */
+.admin-tester-materials {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.45rem;
+  margin-left: 1rem;
+  padding: 0.6rem 0 0.2rem 0.9rem;
+  border-left: 2px solid var(--line);
+}
+
+.admin-tester-materials p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.admin-tester-materials-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--body);
+}
+
+.admin-tester-material {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem 2rem;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.admin-tester-material-amount {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.admin-tester-material-amount input {
+  min-width: 0;
+  width: 100%;
+}
+
+.admin-tester-materials .admin-manual-add {
+  justify-self: start;
+}
+
 .admin-form-grid textarea {
   width: 100%;
   padding: 0.6rem 0.7rem;

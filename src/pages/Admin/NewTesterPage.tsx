@@ -2,13 +2,19 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
   fetchAdminCatalog,
+  fetchAdminMaterials,
   fetchAdminTester,
   saveAdminTester,
   type AdminCatalogProduct,
+  type AdminMaterial,
 } from '../../admin/api'
 import { LoadingButton } from '../../components/ui/LoadingButton'
 import { siteMeta } from '../../lib/seo'
 import { useAdmin } from './admin-context'
+
+// One material a custom item used. The amount stays text while typing so
+// "0," or an empty field does not jump around.
+type MaterialRow = { key: number; materialId: string; amount: string }
 
 type TesterLine = {
   key: number
@@ -17,10 +23,19 @@ type TesterLine = {
   variantId: string
   colorId: string
   quantity: number
+  materials: MaterialRow[]
 }
 
 function emptyLine(key: number): TesterLine {
-  return { key, productId: '', name: '', variantId: '', colorId: '', quantity: 1 }
+  return { key, productId: '', name: '', variantId: '', colorId: '', quantity: 1, materials: [] }
+}
+
+function nextKey(rows: { key: number }[]): number {
+  return Math.max(0, ...rows.map((row) => row.key)) + 1
+}
+
+function parseAmount(value: string): number {
+  return Number(value.replace(',', '.'))
 }
 
 export function meta() {
@@ -34,6 +49,8 @@ export default function NewTesterPage() {
   const [loaded, setLoaded] = useState(!id)
   const [catalog, setCatalog] = useState<AdminCatalogProduct[]>([])
   const [catalogError, setCatalogError] = useState('')
+  const [materials, setMaterials] = useState<AdminMaterial[]>([])
+  const [materialsError, setMaterialsError] = useState('')
   const [date, setDate] = useState(() => new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(new Date()))
@@ -51,6 +68,15 @@ export default function NewTesterPage() {
   }, [])
 
   useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    fetchAdminMaterials(token)
+      .then((data) => { if (!cancelled) setMaterials(data.materials) })
+      .catch(() => { if (!cancelled) setMaterialsError('Could not load materials') })
+    return () => { cancelled = true }
+  }, [token])
+
+  useEffect(() => {
     if (!id || !token) return
     let cancelled = false
     fetchAdminTester(token, id)
@@ -65,6 +91,11 @@ export default function NewTesterPage() {
           variantId: item.variantId ?? '',
           colorId: item.colorId ?? '',
           quantity: item.quantity,
+          materials: (item.materials ?? []).map((material, materialIndex) => ({
+            key: materialIndex + 1,
+            materialId: material.materialId,
+            amount: String(material.amount),
+          })),
         })))
         setLoaded(true)
       })
@@ -77,7 +108,13 @@ export default function NewTesterPage() {
   }
 
   function addLine() {
-    setLines((current) => [...current, emptyLine(Math.max(0, ...current.map((line) => line.key)) + 1)])
+    setLines((current) => [...current, emptyLine(nextKey(current))])
+  }
+
+  function updateMaterials(lineKey: number, change: (rows: MaterialRow[]) => MaterialRow[]) {
+    setLines((current) => current.map((line) => (
+      line.key === lineKey ? { ...line, materials: change(line.materials) } : line
+    )))
   }
 
   function removeLine(key: number) {
@@ -99,6 +136,9 @@ export default function NewTesterPage() {
           variantId: line.variantId || undefined,
           colorId: line.colorId || undefined,
           quantity: line.quantity,
+          materials: line.productId === 'custom'
+            ? line.materials.map((row) => ({ materialId: row.materialId, amount: parseAmount(row.amount) }))
+            : undefined,
         })),
       }, id)
       navigate('/admin/testers', { state: { notice: 'Tester order saved and materials updated.' } })
@@ -123,7 +163,7 @@ export default function NewTesterPage() {
         <div>
           <h1>{id ? 'Edit tester order' : 'New tester order'}</h1>
           <p className="admin-page-sub">
-            Products used for testing or filming. Materials are subtracted when the product has a recipe.
+            Products used for testing or filming. Products deduct materials through their recipe; for custom items you list the materials yourself.
           </p>
         </div>
         <Link to="/admin/testers" className="btn btn-ghost">Back to testers</Link>
@@ -153,8 +193,11 @@ export default function NewTesterPage() {
 
         <section className="admin-form-section">
           <h2>Items</h2>
-          <p className="admin-form-hint">Custom items are listed for the record but do not subtract materials.</p>
+          <p className="admin-form-hint">
+            Custom items have no recipe, so add the materials one of them used. They are deducted times the quantity.
+          </p>
           {catalogError !== '' && <p className="form-note is-error">{catalogError}</p>}
+          {materialsError !== '' && <p className="form-note is-error">{materialsError}</p>}
 
           <div className="admin-manual-lines">
             {lines.map((line, index) => {
@@ -223,6 +266,15 @@ export default function NewTesterPage() {
                   >
                     ×
                   </button>
+
+                  {line.productId === 'custom' && (
+                    <CustomMaterials
+                      lineNumber={index + 1}
+                      rows={line.materials}
+                      materials={materials}
+                      onChange={(change) => updateMaterials(line.key, change)}
+                    />
+                  )}
                 </div>
               )
             })}
@@ -243,4 +295,86 @@ export default function NewTesterPage() {
       </form>
     </div>
   )
+}
+
+// The materials one custom item used, picked from stock. They are deducted
+// like a recipe would be, times the line's quantity.
+function CustomMaterials({
+  lineNumber,
+  rows,
+  materials,
+  onChange,
+}: {
+  lineNumber: number
+  rows: MaterialRow[]
+  materials: AdminMaterial[]
+  onChange: (change: (rows: MaterialRow[]) => MaterialRow[]) => void
+}) {
+  function update(key: number, patch: Partial<MaterialRow>) {
+    onChange((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
+  }
+
+  return (
+    <div className="admin-tester-materials">
+      <span className="admin-tester-materials-title">Materials used per item</span>
+      {rows.length === 0 && (
+        <p className="admin-muted">No materials yet, so nothing is deducted for this item.</p>
+      )}
+      {rows.map((row, index) => {
+        const material = materials.find((item) => item.id === row.materialId)
+        const label = `line ${lineNumber}, material ${index + 1}`
+        return (
+          <div className="admin-tester-material" key={row.key}>
+            <select
+              value={row.materialId}
+              onChange={(event) => update(row.key, { materialId: event.target.value })}
+              aria-label={`Material for ${label}`}
+              required
+            >
+              <option value="">Choose a material…</option>
+              {row.materialId && !material && <option value={row.materialId}>Deleted material</option>}
+              {materials.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} ({formatStock(item.quantity)} {item.unit} in stock)
+                </option>
+              ))}
+            </select>
+            <span className="admin-tester-material-amount">
+              <input
+                type="text"
+                inputMode="decimal"
+                value={row.amount}
+                onChange={(event) => update(row.key, { amount: event.target.value })}
+                pattern="[0-9]*[.,]?[0-9]+"
+                title="A number above 0, like 250 or 0.5"
+                placeholder="Amount"
+                aria-label={`Amount for ${label}`}
+                required
+              />
+              <span className="admin-muted">{material?.unit ?? ''}</span>
+            </span>
+            <button
+              type="button"
+              className="admin-manual-remove"
+              onClick={() => onChange((current) => current.filter((item) => item.key !== row.key))}
+              aria-label={`Remove ${label}`}
+            >
+              ×
+            </button>
+          </div>
+        )
+      })}
+      <button
+        type="button"
+        className="admin-manual-add"
+        onClick={() => onChange((current) => [...current, { key: nextKey(current), materialId: '', amount: '' }])}
+      >
+        + Add material
+      </button>
+    </div>
+  )
+}
+
+function formatStock(quantity: number): string {
+  return new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 3 }).format(quantity)
 }

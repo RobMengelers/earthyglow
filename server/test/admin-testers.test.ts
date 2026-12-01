@@ -23,7 +23,7 @@ async function setup(t: { after: (fn: () => void) => void }) {
   }
   t.after(() => { for (const undo of restore) undo() })
 
-  const state = { stock: { wax: 10 } as Record<string, number>, tester: null as Saved | null, orderCreates: 0 }
+  const state = { stock: { wax: 10, wick: 20 } as Record<string, number>, tester: null as Saved | null, orderCreates: 0 }
   stub(prisma, '$transaction', async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma))
   stub(prisma.product, 'findUnique', async () => ({
     id: 'candle', name: 'Candle', active: true, _count: { variants: 0, colors: 0 },
@@ -31,6 +31,8 @@ async function setup(t: { after: (fn: () => void) => void }) {
   stub(prisma.recipe, 'findMany', async () => [
     { productId: 'candle', variantId: null, colorId: null, ingredients: [{ materialId: 'wax', amount: 0.5 }] },
   ])
+  stub(prisma.material, 'count', async ({ where }: { where: { id: { in: string[] } } }) =>
+    where.id.in.filter((id) => id in state.stock).length)
   stub(prisma.material, 'updateMany', async ({ where, data }: { where: { id: string }; data: { quantity: { decrement: number } } }) => {
     state.stock[where.id] -= data.quantity.decrement
     return { count: 1 }
@@ -75,11 +77,53 @@ test('a description is required', async (t) => {
   assert.equal(state.stock.wax, 10)
 })
 
-test('custom items are recorded without subtracting materials', async (t) => {
+test('custom items without listed materials subtract nothing', async (t) => {
   const { app, headers, state } = await setup(t)
   const response = await app.inject({ method: 'POST', url: '/api/admin/testers', headers, payload: { ...body(1), items: [{ name: 'Prototype', quantity: 2 }] } })
   assert.equal(response.statusCode, 200)
   assert.equal(state.stock.wax, 10)
+})
+
+test('custom items subtract their listed materials times the quantity, next to recipes', async (t) => {
+  const { app, headers, state } = await setup(t)
+  const response = await app.inject({
+    method: 'POST', url: '/api/admin/testers', headers,
+    payload: {
+      ...body(1),
+      items: [
+        { productId: 'candle', quantity: 2 },
+        { name: 'Prototype', quantity: 3, materials: [{ materialId: 'wax', amount: 0.2 }, { materialId: 'wick', amount: 1 }] },
+      ],
+    },
+  })
+  assert.equal(response.statusCode, 200)
+  assert.equal(Math.round(state.stock.wax * 1e9) / 1e9, 8.4)
+  assert.equal(state.stock.wick, 17)
+  assert.equal(state.tester?.materialDeductions.wick, 3)
+
+  // Deleting gives the hand-listed materials back too.
+  await app.inject({ method: 'DELETE', url: '/api/admin/testers/t1', headers })
+  assert.equal(Math.round(state.stock.wax * 1e9) / 1e9, 10)
+  assert.equal(state.stock.wick, 20)
+})
+
+test('custom items can only use materials that exist', async (t) => {
+  const { app, headers, state } = await setup(t)
+  const response = await app.inject({
+    method: 'POST', url: '/api/admin/testers', headers,
+    payload: { ...body(1), items: [{ name: 'Prototype', quantity: 1, materials: [{ materialId: 'gone', amount: 1 }] }] },
+  })
+  assert.equal(response.statusCode, 400)
+  assert.equal(state.tester, null)
+})
+
+test('catalog products cannot list their own materials', async (t) => {
+  const { app, headers } = await setup(t)
+  const response = await app.inject({
+    method: 'POST', url: '/api/admin/testers', headers,
+    payload: { ...body(1), items: [{ productId: 'candle', quantity: 1, materials: [{ materialId: 'wax', amount: 1 }] }] },
+  })
+  assert.equal(response.statusCode, 400)
 })
 
 test('editing only applies the difference and deleting returns the materials', async (t) => {

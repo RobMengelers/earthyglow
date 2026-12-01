@@ -237,6 +237,10 @@ model TesterOrderItem {
   colorLabel    String?
   quantity      Int
   position      Int         @default(0)
+  // Custom items have no recipe, so the admin lists what one of them used:
+  // [{ materialId, amount }] in each material's unit, per item. Empty for
+  // catalog products, which deduct through their recipe.
+  materials     Json        @default("[]")
 
   @@index([testerOrderId])
 }
