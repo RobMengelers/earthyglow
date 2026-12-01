@@ -273,14 +273,25 @@ export type AdminTester = {
     colorId: string | null
     colorLabel: string | null
     quantity: number
+    /** Custom items only: what one item used, in each material's unit. */
+    materials: AdminTesterMaterial[]
   }[]
   materials: { id: string; name: string; unit: string; amount: number }[]
 }
 
+export type AdminTesterMaterial = { materialId: string; amount: number }
+
 export type AdminTesterInput = {
   date: string
   description: string
-  items: { productId?: string; name?: string; variantId?: string; colorId?: string; quantity: number }[]
+  items: {
+    productId?: string
+    name?: string
+    variantId?: string
+    colorId?: string
+    quantity: number
+    materials?: AdminTesterMaterial[]
+  }[]
 }
 
 async function testerRequest<T>(token: string, path: string, fallback: string, init: RequestInit = {}): Promise<T> {

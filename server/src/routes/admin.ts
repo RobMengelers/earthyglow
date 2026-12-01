@@ -1,4 +1,4 @@
-import { applyMaterialUsage, deductOrderMaterials, recipeMaterialUsage } from '../material-stock.js'
+import { addCustomMaterialUsage, applyMaterialUsage, deductOrderMaterials, recipeMaterialUsage, type CustomMaterial } from '../material-stock.js'
 import { Prisma, type OrderStatus } from '@prisma/client'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { gzipSync, gunzipSync } from 'node:zlib'
@@ -145,8 +145,17 @@ const testerOrderSchema = z.object({
         variantId: z.string().trim().min(1).max(80).optional(),
         colorId: z.string().trim().min(1).max(80).optional(),
         quantity: z.number().int().min(1).max(99),
+        // What one custom item used, since it has no recipe to deduct by.
+        materials: z
+          .array(z.object({
+            materialId: z.string().trim().min(1).max(80),
+            amount: z.number().positive('Material amounts must be more than 0').max(100000),
+          }))
+          .max(30)
+          .optional(),
       }).refine((item) => Boolean(item.productId) !== Boolean(item.name), 'Choose a product or enter a custom item name')
-        .refine((item) => Boolean(item.productId) || (!item.variantId && !item.colorId), 'Custom items cannot have catalog options'),
+        .refine((item) => Boolean(item.productId) || (!item.variantId && !item.colorId), 'Custom items cannot have catalog options')
+        .refine((item) => !item.productId || !item.materials?.length, 'Only custom items list their own materials'),
     )
     .min(1)
     .max(50),
@@ -561,10 +570,23 @@ export async function adminRoutes(app: FastifyInstance) {
     }
     const { date, description, items } = parsed.data
 
+    // Custom items can only use materials that exist, or the stock change
+    // would silently go nowhere.
+    const customMaterialIds = [...new Set(items.flatMap((item) => (item.materials ?? []).map((m) => m.materialId)))]
+    if (customMaterialIds.length > 0) {
+      const found = await prisma.material.count({ where: { id: { in: customMaterialIds } } })
+      if (found !== customMaterialIds.length) {
+        return reply.code(400).send({ error: 'One of the chosen materials no longer exists' })
+      }
+    }
+
     const lines: Prisma.TesterOrderItemCreateManyTesterOrderInput[] = []
+    const customLines: { quantity: number; materials: CustomMaterial[] }[] = []
     for (const item of items) {
       if (!item.productId) {
-        lines.push({ productId: 'custom', name: item.name!, quantity: item.quantity, position: lines.length })
+        const materials = item.materials ?? []
+        lines.push({ productId: 'custom', name: item.name!, quantity: item.quantity, position: lines.length, materials })
+        customLines.push({ quantity: item.quantity, materials })
         continue
       }
       const resolved = await resolveCatalogLine(item.productId, item.variantId, item.colorId)
@@ -580,9 +602,10 @@ export async function adminRoutes(app: FastifyInstance) {
         const saved = id
           ? await tx.testerOrder.update({ where: { id }, data: { ...data, items: { deleteMany: {}, create: lines } } })
           : await tx.testerOrder.create({ data: { ...data, items: { create: lines } } })
-        const usage = await recipeMaterialUsage(tx, lines.map((line) => ({
+        const recipeUsage = await recipeMaterialUsage(tx, lines.map((line) => ({
           productId: line.productId, variantId: line.variantId ?? null, colorId: line.colorId ?? null, quantity: line.quantity,
         })))
+        const usage = addCustomMaterialUsage(recipeUsage, customLines)
         await applyMaterialUsage(tx, saved.materialDeductions as Record<string, number>, usage)
         return tx.testerOrder.update({ where: { id: saved.id }, data: { materialDeductions: usage }, include: TESTER_ITEMS })
       })

@@ -3,8 +3,26 @@ import type { Prisma } from '@prisma/client'
 type MaterialUsage = Record<string, number>
 type UsageLine = { productId: string; variantId: string | null; colorId: string | null; quantity: number }
 
+export type CustomMaterial = { materialId: string; amount: number }
+
+// Adds what custom tester items consumed (listed by hand, per item) to a
+// recipe-based usage, so both are deducted together.
+export function addCustomMaterialUsage(
+  usage: MaterialUsage,
+  lines: { quantity: number; materials: CustomMaterial[] }[],
+): MaterialUsage {
+  const total = { ...usage }
+  for (const line of lines) {
+    for (const { materialId, amount } of line.materials) {
+      total[materialId] = (total[materialId] ?? 0) + amount * line.quantity
+    }
+  }
+  return total
+}
+
 // What a set of lines consumes according to the current recipes. Lines without
-// a recipe, and custom items, consume nothing.
+// a recipe, and custom items, consume nothing here; custom tester items add
+// their hand-listed materials through addCustomMaterialUsage.
 export async function recipeMaterialUsage(tx: Prisma.TransactionClient, items: UsageLine[]): Promise<MaterialUsage> {
   const recipes = await tx.recipe.findMany({
     where: { productId: { in: items.map(item => item.productId).filter(id => id !== 'custom') } },
