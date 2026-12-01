@@ -7,7 +7,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "react-router dev",
+    "dev": "npm run dev:db && concurrently -k -n fe,api -c magenta,cyan \"npm:dev:fe\" \"npm:dev:api\"",
+    "dev:fe": "react-router dev",
+    "dev:api": "npm --prefix server run dev",
+    "dev:db": "docker compose -f server/docker-compose.yml up -d --wait && npm --prefix server run prisma:deploy",
     "build": "react-router build",
     "lint": "eslint .",
     "typecheck": "react-router typegen && tsc -b"
@@ -27,6 +30,7 @@
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
+    "concurrently": "^9.2.5",
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",

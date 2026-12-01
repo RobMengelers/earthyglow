@@ -6,7 +6,9 @@ with a separate backend in `server/`.
 ## Development
 
 - `npm install` — install frontend dependencies.
-- `npm run dev` — start the frontend development server (SSR + Netlify emulation).
+- `npm run dev` — start everything: the Postgres container (Docker), pending
+  migrations, the API (:4010) and the frontend (:5173, SSR + Netlify emulation).
+- `npm run dev:fe` / `dev:api` / `dev:db` — start one piece on its own.
 - `npm run build` — create the production bundle and prerender static pages.
 - `npm run typecheck` — generate route types and run TypeScript.
 - `npm run lint` — run ESLint.
