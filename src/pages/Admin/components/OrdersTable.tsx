@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import {
   displayText,
@@ -79,10 +79,14 @@ function OrderRow({
 }) {
   const detailId = `order-detail-${order.id}`
   const customer = order.customer
+  const packed = isPacked(order)
+  const justPacked = useJustBecameTrue(packed)
 
   return (
     <>
-      <tr className={`admin-order${open ? ' is-open' : ''}`}>
+      <tr
+        className={`admin-order${open ? ' is-open' : ''}${packed ? ' is-packed' : ''}${order.fulfillmentStatus === 'processed' ? ' is-sent' : ''}${justPacked ? ' is-just-packed' : ''}`}
+      >
         <td>
           <button
             type="button"
@@ -95,6 +99,12 @@ function OrderRow({
               {open ? '▾' : '▸'}
             </span>
             {order.orderNumber}
+            {packed && (
+              <span className="admin-order-packed" title="All items checked">
+                <span aria-hidden="true">✓</span>
+                <span className="visually-hidden">All items checked</span>
+              </span>
+            )}
           </button>
         </td>
         <td>
@@ -120,9 +130,13 @@ function OrderRow({
           <InvoiceCell order={order} token={token} />
         </td>
         <td>
-          <span className={`admin-badge admin-fulfillment-badge is-${order.fulfillmentStatus}`}>
-            {order.fulfillmentStatus === 'open' ? 'To do' : 'Sent'}
-          </span>
+          {order.fulfillmentStatus === 'open' && packed ? (
+            <span className="admin-badge admin-fulfillment-badge is-packed">Packed</span>
+          ) : (
+            <span className={`admin-badge admin-fulfillment-badge is-${order.fulfillmentStatus}`}>
+              {order.fulfillmentStatus === 'open' ? 'To do' : 'Sent'}
+            </span>
+          )}
         </td>
         <td>
           <div className="admin-row-actions">
@@ -156,6 +170,32 @@ function OrderRow({
       )}
     </>
   )
+}
+
+// True for a moment after `value` flips from false to true, so the "packed"
+// celebration plays when the last box is ticked, not for orders that were
+// already packed when the page loaded.
+function useJustBecameTrue(value: boolean, durationMs = 1200): boolean {
+  const [previous, setPrevious] = useState(value)
+  const [active, setActive] = useState(false)
+
+  if (value !== previous) {
+    setPrevious(value)
+    setActive(value)
+  }
+
+  useEffect(() => {
+    if (!active) return
+    const timer = window.setTimeout(() => setActive(false), durationMs)
+    return () => window.clearTimeout(timer)
+  }, [active, durationMs])
+
+  return active
+}
+
+// Every line ticked off in the detail view means the order is packed.
+function isPacked(order: AdminOrder): boolean {
+  return order.items.length > 0 && order.items.every((item) => item.checked)
 }
 
 function displayName(order: AdminOrder): string {
@@ -230,6 +270,7 @@ function InvoiceCell({ order, token }: { order: AdminOrder; token: string }) {
 function OrderDetail({ order, onItemChecked }: { order: AdminOrder; onItemChecked: OnItemChecked }) {
   const customer = order.customer
   const checkedCount = order.items.filter((item) => item.checked).length
+  const packed = isPacked(order)
 
   return (
     <div className="admin-order-detail">
@@ -238,7 +279,7 @@ function OrderDetail({ order, onItemChecked }: { order: AdminOrder; onItemChecke
           <h3>
             Items
             {order.items.length > 0 && (
-              <span className={`admin-items-progress${checkedCount === order.items.length ? ' is-done' : ''}`}>
+              <span className={`admin-items-progress${packed ? ' is-done' : ''}`}>
                 {checkedCount}/{order.items.length} done
               </span>
             )}
