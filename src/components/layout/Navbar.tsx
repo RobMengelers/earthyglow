@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useCart } from '../../cart/useCart'
 import { defineCopy, Link, NavLink, useCopy } from '../../i18n'
 import { LanguageSwitcher } from './LanguageSwitcher'
+import { PromoBanner } from './PromoBanner'
 
 const navCopy = defineCopy({
   en: {
@@ -45,6 +46,7 @@ export function Navbar() {
 
   return (
     <header className="navbar">
+      <PromoBanner />
       <nav className="navbar-inner">
         <Link
           to="/"
