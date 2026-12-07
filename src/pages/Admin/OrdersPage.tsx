@@ -5,6 +5,7 @@ import {
   fetchAdminOrders,
   formatEuros,
   refundAdminOrder,
+  deleteAdminOrder,
   setOrderItemChecked,
   updateFulfillment,
   type AdminOrder,
@@ -70,7 +71,10 @@ export default function OrdersPage() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<Flash>(undefined)
   const [dialog, setDialog] = useState<
-    { kind: 'fulfil'; order: AdminOrder } | { kind: 'refund'; order: AdminOrder } | null
+    | { kind: 'fulfil'; order: AdminOrder }
+    | { kind: 'refund'; order: AdminOrder }
+    | { kind: 'delete'; order: AdminOrder }
+    | null
   >(null)
   const noticeShown = useRef(false)
 
@@ -241,6 +245,29 @@ export default function OrdersPage() {
     }
   }
 
+  async function deleteOrder(order: AdminOrder) {
+    if (!token) return
+    setBusy(true)
+    try {
+      await deleteAdminOrder(token, order.id)
+      setDialog(null)
+      setExpanded(null)
+      // Reload rather than drop the row locally, so the counts stay right too.
+      setReloadKey((key) => key + 1)
+      setFlash({
+        tone: 'success',
+        text: `${order.orderNumber} deleted and its materials returned to stock.`,
+      })
+    } catch (error) {
+      setFlash({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not delete the order.',
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function refundOrder(order: AdminOrder) {
     if (!token) return
     setBusy(true)
@@ -387,7 +414,9 @@ export default function OrdersPage() {
               setDialog(
                 action === 'process'
                   ? { kind: 'fulfil', order }
-                  : { kind: 'refund', order },
+                  : action === 'delete'
+                    ? { kind: 'delete', order }
+                    : { kind: 'refund', order },
               )
             }
           />
@@ -425,6 +454,14 @@ export default function OrdersPage() {
               onConfirm={() => void refundOrder(dialog.order)}
             />
           )}
+          {dialog?.kind === 'delete' && (
+            <DeleteDialog
+              order={dialog.order}
+              busy={busy}
+              onClose={() => setDialog(null)}
+              onConfirm={() => void deleteOrder(dialog.order)}
+            />
+          )}
         </>
       )}
     </div>
@@ -460,6 +497,41 @@ function RefundDialog({
         </button>
         <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>
           {busy ? 'Refunding…' : 'Refund anyway'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+function DeleteDialog({
+  order,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  order: AdminOrder
+  busy: boolean
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <Modal
+      title="Delete custom order"
+      description="The order and its invoice are removed and its materials go back into stock. If you already gave the customer the invoice, keep a copy for your books first. This cannot be undone."
+      onClose={onClose}
+    >
+      <div className="admin-confirmation">
+        <strong>
+          {order.orderNumber} · {formatEuros(order.totalCents)}
+        </strong>
+        <span>{order.customer.email ?? `${order.customer.firstName} ${order.customer.lastName}`}</span>
+      </div>
+      <div className="admin-modal-actions">
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          Keep the order
+        </button>
+        <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>
+          {busy ? 'Deleting…' : 'Delete order'}
         </button>
       </div>
     </Modal>

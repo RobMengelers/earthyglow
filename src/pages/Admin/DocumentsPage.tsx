@@ -307,7 +307,7 @@ export default function DocumentsPage() {
                         </button>
                         <button
                           type="button"
-                          className="admin-row-action is-quiet"
+                          className="admin-row-action is-delete"
                           onClick={() => void removeDocument(document)}
                         >
                           Delete

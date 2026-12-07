@@ -394,6 +394,12 @@ export async function setOrderItemChecked(token: string, orderId: string, itemId
   if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? 'Could not update the order line')
 }
 
+// Only custom (manual) orders can be deleted; their materials go back into stock.
+export async function deleteAdminOrder(token: string, orderId: string): Promise<void> {
+  const response = await fetch(`${API_URL}/api/admin/orders/${orderId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
+  if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? 'Could not delete order')
+}
+
 export async function refundAdminOrder(token: string, orderId: string): Promise<AdminOrder> {
   const response = await fetch(`${API_URL}/api/admin/orders/${orderId}/refund`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
   if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? 'Could not refund order')

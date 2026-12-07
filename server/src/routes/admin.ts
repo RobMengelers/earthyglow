@@ -848,6 +848,32 @@ export async function adminRoutes(app: FastifyInstance) {
   app.post('/api/admin/orders', { preHandler: requireAdmin }, saveManualOrder)
   app.put('/api/admin/orders/:id', { preHandler: requireAdmin }, saveManualOrder)
 
+  // Deleting a custom order removes it with its lines and gives its materials
+  // back. Online orders stay: they belong to a real payment (refund those).
+  app.delete('/api/admin/orders/:id', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const outcome = await prisma.$transaction(async (tx) => {
+        const order = await tx.order.findUnique({ where: { id }, select: { isManual: true, materialDeductions: true } })
+        if (!order) return 'missing' as const
+        if (!order.isManual) return 'online' as const
+        await tx.order.delete({ where: { id } })
+        await applyMaterialUsage(tx, order.materialDeductions as Record<string, number>, {})
+        return 'deleted' as const
+      })
+      if (outcome === 'missing') return reply.code(404).send({ error: 'Order not found' })
+      if (outcome === 'online') return reply.code(409).send({ error: 'Only custom orders can be deleted' })
+      return { ok: true }
+    } catch (error) {
+      // A second click can find the order already gone.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        return reply.code(404).send({ error: 'Order not found' })
+      }
+      request.log.error({ error, orderId: id }, 'Could not delete custom order')
+      return reply.code(500).send({ error: 'Could not delete the order' })
+    }
+  })
+
   // The orders list is keyset-paginated so a shop that has grown past a few
   // hundred orders still loads a bounded page. Status, fulfilment and the free
   // text search are all applied in the database (the client only ever holds the
