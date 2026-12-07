@@ -42,6 +42,19 @@ model Product {
   recipes    Recipe[]
 }
 
+// Finished products on the shelf, per version (size and colour). '' stands for
+// "no size" or "no colour", so the key stays unique. Admin-only: the store never
+// reads this, and the quantity may go below zero.
+model ProductStock {
+  productId String
+  variantId String   @default("")
+  colorId   String   @default("")
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@id([productId, variantId, colorId])
+}
+
 model ProductVariant {
   id         String   @id
   productId  String
@@ -157,6 +170,11 @@ model Order {
   paidAt                 DateTime?
   materialsDeductedAt    DateTime?
   materialDeductions     Json              @default("{}")
+  // Set when the order is sent (fulfilment "processed") and its catalog lines
+  // are taken off the product inventory; stockDeductions holds exactly what was
+  // taken, so reopening, editing or deleting the order can put it back.
+  stockDeductedAt        DateTime?
+  stockDeductions        Json              @default("[]")
   invoiceSentAt          DateTime?
   // The exact bytes of the PDF that was emailed, archived so the invoice can be
   // re-downloaded verbatim. Null for orders invoiced before this column existed.

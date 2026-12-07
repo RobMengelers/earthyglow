@@ -87,6 +87,8 @@ export type AdminOrder = {
   // invoiced before archiving existed are false and cannot be downloaded.
   hasInvoicePdf: boolean
   fulfillmentStatus: 'open' | 'processed'
+  // Set while a sent order's products are off the inventory.
+  stockDeductedAt?: string | null
   carrier: string | null
   trackingCode: string | null
   fulfilledAt: string | null
@@ -1034,4 +1036,56 @@ export async function fetchAdminOrder(token: string, id: string): Promise<AdminO
   const response = await fetch(`${API_URL}/api/admin/orders/${id}`, { headers: { Authorization: `Bearer ${token}` } })
   if (!response.ok) throw new Error('Could not load order')
   return response.json()
+}
+
+// ---- Inventory ------------------------------------------------------------
+// Finished products on the shelf, per version. Admin-only: the store never
+// reads it. canMake is null when the version has no recipe yet.
+
+export type InventoryVersion = {
+  variantId: string
+  colorId: string
+  label: string
+  stock: number
+  canMake: number | null
+  limitedBy: string | null
+}
+
+export type InventoryProduct = {
+  id: string
+  name: string
+  versions: InventoryVersion[]
+}
+
+export type InventoryResponse = { products: InventoryProduct[] }
+
+export async function fetchInventory(token: string): Promise<InventoryResponse> {
+  const response = await fetch(`${API_URL}/api/admin/inventory`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('Session expired')
+    throw new Error(`Failed to load the inventory (${response.status})`)
+  }
+  return (await response.json()) as InventoryResponse
+}
+
+// + adds products (and uses their materials), − takes them off (and gives the
+// materials back). Answers with the whole inventory, since the materials are
+// shared and every "can still make" may have moved.
+export async function adjustInventory(
+  token: string,
+  input: { productId: string; variantId: string; colorId: string; delta: number },
+): Promise<InventoryResponse> {
+  const response = await fetch(`${API_URL}/api/admin/inventory/adjust`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('Session expired')
+    const body = (await response.json().catch(() => null)) as { error?: string } | null
+    throw new Error(body?.error ?? `Could not change the stock (${response.status})`)
+  }
+  return (await response.json()) as InventoryResponse
 }

@@ -19,22 +19,41 @@ test('dispatch supports emailing and marking as sent without email', async (t) =
     emails++
     return new Response(JSON.stringify({ id: 'email-1' }), { status: 200 })
   })
-  const order = {
+  let order: Record<string, unknown> = {
     id: 'order-1', orderNumber: 'EG-1', fulfillmentStatus: 'open',
     carrier: null, trackingCode: null, fulfillmentEmailSentAt: null,
+    stockDeductedAt: null, stockDeductions: [],
     customer: { firstName: 'Robin', email: 'robin@example.com' },
+    items: [{ productId: 'candle', variantId: null, colorId: 'pink', quantity: 2 }],
   }
   const writes: Record<string, unknown>[] = []
-  const originalFind = prisma.order.findUnique
-  const originalUpdate = prisma.order.update
-  t.after(() => {
-    Reflect.set(prisma.order, 'findUnique', originalFind)
-    Reflect.set(prisma.order, 'update', originalUpdate)
+  const shelf: Record<string, number> = {}
+  const restore: (() => void)[] = []
+  const stub = (target: object, key: string, impl: unknown) => {
+    const original = Reflect.get(target, key)
+    Reflect.set(target, key, impl)
+    restore.push(() => { Reflect.set(target, key, original) })
+  }
+  t.after(() => { for (const undo of restore) undo() })
+  stub(prisma, '$transaction', async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma))
+  // The lookup before the write stays as the test started, as before; the
+  // inventory reads the live row.
+  const initial = order
+  stub(prisma.order, 'findUnique', async () => initial)
+  stub(prisma.order, 'findUniqueOrThrow', async () => structuredClone(order))
+  stub(prisma.order, 'update', async ({ data }: { data: Record<string, unknown> }) => {
+    // The inventory snapshot is its own write; count only the dispatch ones.
+    if (!('stockDeductions' in data)) writes.push(data)
+    order = { ...order, ...data }
+    return order
   })
-  Reflect.set(prisma.order, 'findUnique', async () => order)
-  Reflect.set(prisma.order, 'update', async ({ data }: { data: Record<string, unknown> }) => {
-    writes.push(data)
-    return { ...order, ...data }
+  stub(prisma.productStock, 'upsert', async ({ where, create, update }: {
+    where: { productId_variantId_colorId: Record<string, string> }
+    create: { quantity: number }
+    update: { quantity: { decrement: number } }
+  }) => {
+    const k = Object.values(where.productId_variantId_colorId).join('|')
+    shelf[k] = k in shelf ? shelf[k] - update.quantity.decrement : create.quantity
   })
   const app = Fastify()
   t.after(() => app.close())
@@ -70,4 +89,14 @@ test('dispatch supports emailing and marking as sent without email', async (t) =
   }
   assert.equal(emails, 2)
   assert.ok(writes.at(-1)?.fulfillmentEmailSentAt instanceof Date)
+  // Sent four times over, the products came off the inventory once.
+  assert.deepEqual(shelf, { 'candle||pink': -2 })
+
+  const reopened = await app.inject({
+    method: 'PATCH', url: '/api/admin/orders/order-1/fulfillment',
+    headers: { authorization: `Bearer ${login.json().token}` },
+    payload: { status: 'open' },
+  })
+  assert.equal(reopened.statusCode, 200)
+  assert.deepEqual(shelf, { 'candle||pink': 0 })
 })

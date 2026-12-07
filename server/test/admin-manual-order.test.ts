@@ -88,8 +88,7 @@ function stubFlow(
   t.after(() => { for (const undo of restore) undo() })
 
   stub(prisma, '$transaction', async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma))
-  stub(prisma.order, 'updateMany', async () => ({ count: 1 }))
-  stub(prisma.order, 'findUniqueOrThrow', async () => ({ items: [], materialDeductions: {} }))
+  stub(prisma.order, 'findUniqueOrThrow', async () => ({ items: [], stockDeductedAt: null, stockDeductions: [] }))
   stub(prisma.recipe, 'findMany', async () => [])
   // The lines already ticked off on the order being edited.
   stub(prisma.orderItem, 'findMany', async () => [
@@ -687,7 +686,7 @@ test('unchecked VAT preserves cents and invalid VAT flags are rejected', async (
 
 // Deleting: a small stub of its own, since only the order lookup, the delete
 // and the stock writes matter.
-function stubDelete(t: { after: (fn: () => void) => void }, order: { isManual: boolean; materialDeductions: Record<string, number> } | null) {
+function stubDelete(t: { after: (fn: () => void) => void }, order: { isManual: boolean; stockDeductions: { productId: string; variantId: string; colorId: string; quantity: number }[] } | null) {
   const restore: (() => void)[] = []
   const stub = (target: object, key: string, impl: unknown) => {
     const original = Reflect.get(target, key)
@@ -695,35 +694,44 @@ function stubDelete(t: { after: (fn: () => void) => void }, order: { isManual: b
     restore.push(() => { Reflect.set(target, key, original) })
   }
   t.after(() => { for (const undo of restore) undo() })
-  const state = { deleted: [] as string[], stock: { wax: 10, wick: 5 } as Record<string, number> }
+  const state = { deleted: [] as string[], shelf: {} as Record<string, number>, materialWrites: 0 }
   stub(prisma, '$transaction', async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma))
   stub(prisma.order, 'findUnique', async () => order)
-  stub(prisma.order, 'delete', async ({ where }: { where: { id: string } }) => { state.deleted.push(where.id); return { id: where.id } })
-  stub(prisma.material, 'updateMany', async ({ where, data }: { where: { id: string }; data: { quantity: { decrement: number } } }) => {
-    state.stock[where.id] -= data.quantity.decrement
-    return { count: 1 }
+  stub(prisma.order, 'delete', async ({ where }: { where: { id: string } }) => {
+    state.deleted.push(where.id)
+    return { stockDeductions: order?.stockDeductions ?? [] }
   })
+  stub(prisma.productStock, 'upsert', async ({ where, create, update }: {
+    where: { productId_variantId_colorId: { productId: string; variantId: string; colorId: string } }
+    create: { quantity: number }
+    update: { quantity: { decrement: number } }
+  }) => {
+    const k = Object.values(where.productId_variantId_colorId).join('|')
+    state.shelf[k] = k in state.shelf ? state.shelf[k] - update.quantity.decrement : create.quantity
+  })
+  stub(prisma.material, 'updateMany', async () => { state.materialWrites++; return { count: 1 } })
   return state
 }
 
-test('deleting a custom order removes it and returns its materials to stock', async (t) => {
-  const state = stubDelete(t, { isManual: true, materialDeductions: { wax: 0.5, wick: 2 } })
+test('deleting a sent custom order puts its products back on the inventory, not its materials', async (t) => {
+  const state = stubDelete(t, { isManual: true, stockDeductions: [{ productId: 'coconut-beach', variantId: 'sea-star', colorId: '', quantity: 2 }] })
   const { app, token } = await authedApp()
   t.after(() => app.close())
   const response = await app.inject({ method: 'DELETE', url: '/api/admin/orders/order-new', headers: { authorization: `Bearer ${token}` } })
   assert.equal(response.statusCode, 200)
   assert.deepEqual(state.deleted, ['order-new'])
-  assert.deepEqual(state.stock, { wax: 10.5, wick: 7 })
+  assert.deepEqual(state.shelf, { 'coconut-beach|sea-star|': 2 })
+  assert.equal(state.materialWrites, 0)
 })
 
 test('deleting an online order is refused and changes nothing', async (t) => {
-  const state = stubDelete(t, { isManual: false, materialDeductions: { wax: 0.5 } })
+  const state = stubDelete(t, { isManual: false, stockDeductions: [{ productId: 'coconut-beach', variantId: '', colorId: '', quantity: 1 }] })
   const { app, token } = await authedApp()
   t.after(() => app.close())
   const response = await app.inject({ method: 'DELETE', url: '/api/admin/orders/order-web', headers: { authorization: `Bearer ${token}` } })
   assert.equal(response.statusCode, 409)
   assert.deepEqual(state.deleted, [])
-  assert.deepEqual(state.stock, { wax: 10, wick: 5 })
+  assert.deepEqual(state.shelf, {})
 })
 
 test('deleting an unknown order answers 404', async (t) => {
@@ -736,7 +744,7 @@ test('deleting an unknown order answers 404', async (t) => {
 })
 
 test('deleting an order requires an admin token', async (t) => {
-  const state = stubDelete(t, { isManual: true, materialDeductions: {} })
+  const state = stubDelete(t, { isManual: true, stockDeductions: [] })
   const { app } = await authedApp()
   t.after(() => app.close())
   const response = await app.inject({ method: 'DELETE', url: '/api/admin/orders/order-new' })

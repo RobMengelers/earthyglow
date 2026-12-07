@@ -51,30 +51,9 @@ export async function applyMaterialUsage(tx: Prisma.TransactionClient, previous:
   for (const materialId of materialIds) {
     const delta = Math.round(((next[materialId] ?? 0) - (previous[materialId] ?? 0)) * 1e9) / 1e9
     if (!delta) continue
-    // A paid sale must be recorded even when stock is short. Negative stock
-    // exposes the shortage instead of silently discarding material consumption.
+    // Making products or a tester must be recorded even when stock is short.
+    // Negative stock exposes the shortage instead of silently discarding it.
     // updateMany permits reversing a snapshot whose material was later deleted.
     await tx.material.updateMany({ where: { id: materialId }, data: { quantity: { decrement: delta } } })
   }
-}
-
-// Called inside the transaction that records the sale. The conditional update
-// locks the order and makes concurrent/retried payment notifications harmless.
-export async function deductOrderMaterials(tx: Prisma.TransactionClient, orderId: string, replace = false) {
-  const claimed = await tx.order.updateMany({
-    where: { id: orderId, status: 'paid', ...(replace ? {} : { materialsDeductedAt: null }) },
-    data: { materialsDeductedAt: new Date() },
-  })
-  if (!claimed.count) return
-
-  const order = await tx.order.findUniqueOrThrow({
-    where: { id: orderId },
-    select: { items: true, materialDeductions: true },
-  })
-  const deductions = await recipeMaterialUsage(tx, order.items)
-
-  // Retain actual consumption, so editing an order can reverse its original
-  // amounts even if its recipe has since changed or been deleted.
-  await applyMaterialUsage(tx, order.materialDeductions as MaterialUsage, deductions)
-  await tx.order.update({ where: { id: orderId }, data: { materialDeductions: deductions } })
 }

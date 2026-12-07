@@ -2478,3 +2478,247 @@
 .admin-sold-items h3 {
   margin: 0 0 0.5rem;
 }
+
+/* ------------------------------------------------------------------
+   Inventory
+   ------------------------------------------------------------------ */
+
+/* What to order: one line per material that holds products back. */
+.admin-inventory-short ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+}
+
+.admin-inventory-short li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+}
+
+.admin-inventory-short strong {
+  min-width: 8rem;
+}
+
+.admin-inventory-short .is-out,
+.admin-inventory-make.is-out strong {
+  color: #a4402f;
+}
+
+.admin-inventory-short .is-low,
+.admin-inventory-make.is-low strong {
+  color: #a8691c;
+}
+
+.admin-inventory {
+  padding: 0.4rem 0.6rem;
+}
+
+.admin-inventory-list,
+.admin-inventory-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-inventory-product + .admin-inventory-product {
+  border-top: 1px solid var(--line);
+}
+
+.admin-inventory-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem 8.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.55rem 0.5rem;
+}
+
+.admin-inventory-versions {
+  margin: 0 0 0.6rem 3.4rem;
+  border-left: 2px solid var(--beige-soft);
+}
+
+.admin-inventory-row.is-version {
+  padding: 0.3rem 0.5rem 0.3rem 0.9rem;
+}
+
+.admin-inventory-row.is-version:hover {
+  background: var(--bg);
+}
+
+.admin-inventory-name {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+}
+
+.admin-inventory-name.is-toggle {
+  cursor: pointer;
+}
+
+.admin-inventory-name img {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.admin-inventory-title {
+  display: grid;
+  min-width: 0;
+}
+
+.admin-inventory-title .admin-muted {
+  font-size: 0.75rem;
+}
+
+.admin-filter.is-plain {
+  text-transform: none;
+}
+
+.admin-inventory-chevron {
+  color: var(--beige-deep);
+  font-size: 1.2rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.admin-inventory-product.is-open .admin-inventory-chevron {
+  transform: rotate(90deg);
+}
+
+.admin-inventory-version {
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.admin-inventory-make {
+  display: grid;
+  font-size: 0.75rem;
+  color: var(--body);
+  line-height: 1.3;
+}
+
+.admin-inventory-make strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.admin-inventory-make small {
+  font-size: 0.72rem;
+  color: #a8691c;
+}
+
+.admin-inventory-make.is-out small {
+  color: #a4402f;
+}
+
+.admin-inventory-make.is-none {
+  color: var(--beige-deep);
+  font-style: italic;
+}
+
+.admin-inventory-total {
+  justify-self: end;
+  font-size: 0.8rem;
+  color: var(--body);
+}
+
+.admin-inventory-total strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.admin-inventory-total.is-negative strong,
+.admin-stepper output.is-negative {
+  color: #a4402f;
+}
+
+/* − count + : big enough to tap on a phone in the workshop. */
+.admin-stepper {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.admin-stepper button {
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--clay);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin-stepper button:hover {
+  background: var(--beige-soft);
+}
+
+.admin-stepper output {
+  min-width: 2.4rem;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a phone the "can still make" figure moves under the name, as one line. */
+@media (max-width: 640px) {
+  .admin-inventory-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 0.75rem;
+  }
+
+  .admin-inventory-make {
+    grid-row: 2;
+    grid-column: 1;
+    display: block;
+  }
+
+  .admin-inventory-make strong {
+    font-size: 0.9rem;
+  }
+
+  .admin-inventory-make small {
+    display: block;
+  }
+
+  .admin-inventory-row > .admin-stepper,
+  .admin-inventory-row > .admin-inventory-total {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+
+  .admin-inventory-row:not(.is-version) .admin-inventory-make {
+    padding-left: calc(40px + 0.7rem);
+  }
+
+  .admin-inventory-versions {
+    margin-left: 0.6rem;
+  }
+}
