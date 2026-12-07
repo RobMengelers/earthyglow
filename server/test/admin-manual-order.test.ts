@@ -684,3 +684,62 @@ test('unchecked VAT preserves cents and invalid VAT flags are rejected', async (
   })
   assert.equal(invalid.statusCode, 400)
 })
+
+// Deleting: a small stub of its own, since only the order lookup, the delete
+// and the stock writes matter.
+function stubDelete(t: { after: (fn: () => void) => void }, order: { isManual: boolean; materialDeductions: Record<string, number> } | null) {
+  const restore: (() => void)[] = []
+  const stub = (target: object, key: string, impl: unknown) => {
+    const original = Reflect.get(target, key)
+    Reflect.set(target, key, impl)
+    restore.push(() => { Reflect.set(target, key, original) })
+  }
+  t.after(() => { for (const undo of restore) undo() })
+  const state = { deleted: [] as string[], stock: { wax: 10, wick: 5 } as Record<string, number> }
+  stub(prisma, '$transaction', async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma))
+  stub(prisma.order, 'findUnique', async () => order)
+  stub(prisma.order, 'delete', async ({ where }: { where: { id: string } }) => { state.deleted.push(where.id); return { id: where.id } })
+  stub(prisma.material, 'updateMany', async ({ where, data }: { where: { id: string }; data: { quantity: { decrement: number } } }) => {
+    state.stock[where.id] -= data.quantity.decrement
+    return { count: 1 }
+  })
+  return state
+}
+
+test('deleting a custom order removes it and returns its materials to stock', async (t) => {
+  const state = stubDelete(t, { isManual: true, materialDeductions: { wax: 0.5, wick: 2 } })
+  const { app, token } = await authedApp()
+  t.after(() => app.close())
+  const response = await app.inject({ method: 'DELETE', url: '/api/admin/orders/order-new', headers: { authorization: `Bearer ${token}` } })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(state.deleted, ['order-new'])
+  assert.deepEqual(state.stock, { wax: 10.5, wick: 7 })
+})
+
+test('deleting an online order is refused and changes nothing', async (t) => {
+  const state = stubDelete(t, { isManual: false, materialDeductions: { wax: 0.5 } })
+  const { app, token } = await authedApp()
+  t.after(() => app.close())
+  const response = await app.inject({ method: 'DELETE', url: '/api/admin/orders/order-web', headers: { authorization: `Bearer ${token}` } })
+  assert.equal(response.statusCode, 409)
+  assert.deepEqual(state.deleted, [])
+  assert.deepEqual(state.stock, { wax: 10, wick: 5 })
+})
+
+test('deleting an unknown order answers 404', async (t) => {
+  const state = stubDelete(t, null)
+  const { app, token } = await authedApp()
+  t.after(() => app.close())
+  const response = await app.inject({ method: 'DELETE', url: '/api/admin/orders/nope', headers: { authorization: `Bearer ${token}` } })
+  assert.equal(response.statusCode, 404)
+  assert.deepEqual(state.deleted, [])
+})
+
+test('deleting an order requires an admin token', async (t) => {
+  const state = stubDelete(t, { isManual: true, materialDeductions: {} })
+  const { app } = await authedApp()
+  t.after(() => app.close())
+  const response = await app.inject({ method: 'DELETE', url: '/api/admin/orders/order-new' })
+  assert.equal(response.statusCode, 401)
+  assert.deepEqual(state.deleted, [])
+})

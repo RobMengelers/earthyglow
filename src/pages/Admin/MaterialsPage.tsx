@@ -213,14 +213,14 @@ export default function MaterialsPage() {
                       <div className="admin-row-actions">
                         <button
                           type="button"
-                          className="admin-row-action is-quiet"
+                          className="admin-row-action is-edit"
                           onClick={() => setEditingMaterial(material)}
                         >
                           Edit
                         </button>
                         <button
                           type="button"
-                          className="admin-row-action is-quiet"
+                          className="admin-row-action is-delete"
                           onClick={() => void removeMaterial(material)}
                         >
                           Delete
@@ -518,7 +518,7 @@ function RecipeDetail({ recipe, onDelete }: { recipe: AdminRecipe; onDelete: () 
         </p>
 
         <div className="admin-form-actions">
-          <button type="button" className="admin-row-action is-quiet" onClick={onDelete}>
+          <button type="button" className="admin-row-action is-delete" onClick={onDelete}>
             Delete recipe
           </button>
           <Link to={`/admin/recipes/${recipe.id}/edit`} className="btn btn-primary">

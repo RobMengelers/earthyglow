@@ -1242,6 +1242,44 @@
   border-color: #b04738;
 }
 
+/* Each row action has its own look, so Send, Edit, Refund and Delete never
+   blur together: Send is the filled main action, the rest are outlined. */
+.admin-row-action.is-edit {
+  background: none;
+  color: var(--clay);
+  border-color: var(--clay);
+}
+
+.admin-row-action.is-edit:hover {
+  background: var(--amber-soft);
+  color: var(--clay-deep);
+  border-color: var(--clay-deep);
+}
+
+.admin-row-action.is-refund {
+  background: none;
+  color: #5b4a8a;
+  border-color: rgba(91, 74, 138, 0.55);
+}
+
+.admin-row-action.is-refund:hover {
+  background: rgba(120, 100, 180, 0.12);
+  color: #4a3b75;
+  border-color: #5b4a8a;
+}
+
+.admin-row-action.is-delete {
+  background: none;
+  color: #b04738;
+  border-color: rgba(176, 71, 56, 0.6);
+}
+
+.admin-row-action.is-delete:hover {
+  background: #b04738;
+  color: #fffdf8;
+  border-color: #b04738;
+}
+
 /* ---- expanded order ---- */
 
 .admin-order-detail-row > td {
@@ -2426,13 +2464,6 @@
   justify-content: space-between;
   gap: 1rem;
 }
-.admin-order-edit {
-  font-size: 0.75rem;
-  color: var(--text-muted, #70665e);
-  text-underline-offset: 3px;
-}
-.admin-order-edit:hover { color: var(--text, #332b25); }
-
 .admin-card-action {
   justify-self: start;
   margin-top: 0.4rem;

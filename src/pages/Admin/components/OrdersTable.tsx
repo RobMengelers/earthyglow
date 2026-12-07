@@ -10,7 +10,7 @@ import {
   type AdminOrderItem,
 } from '../../../admin/api'
 
-export type OrderRowAction = 'process' | 'refund'
+export type OrderRowAction = 'process' | 'refund' | 'delete'
 
 export type OnItemChecked = (order: AdminOrder, item: AdminOrderItem, checked: boolean) => void
 
@@ -149,14 +149,31 @@ function OrderRow({
                 Send
               </button>
             )}
-            {order.status === 'paid' && (
-              <button
-                type="button"
-                className="admin-row-action is-quiet"
-                onClick={() => onAction('refund', order)}
-              >
-                Refund
-              </button>
+            {order.isManual ? (
+              <>
+                {order.status === 'paid' && (
+                  <Link className="admin-row-action is-edit" to={`/admin/orders/${order.id}/edit`}>
+                    Edit
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  className="admin-row-action is-delete"
+                  onClick={() => onAction('delete', order)}
+                >
+                  Delete
+                </button>
+              </>
+            ) : (
+              order.status === 'paid' && (
+                <button
+                  type="button"
+                  className="admin-row-action is-refund"
+                  onClick={() => onAction('refund', order)}
+                >
+                  Refund
+                </button>
+              )
             )}
           </div>
         </td>
@@ -284,7 +301,6 @@ function OrderDetail({ order, onItemChecked }: { order: AdminOrder; onItemChecke
               </span>
             )}
           </h3>
-          {order.isManual && order.status === 'paid' && <Link className="admin-order-edit" to={`/admin/orders/${order.id}/edit`}>Edit order</Link>}
         </div>
         <table className="admin-detail-items">
           <tbody>

@@ -129,8 +129,8 @@ export default function TestersPage() {
                   </td>
                   <td>
                     <div className="admin-row-actions">
-                      <Link to={`/admin/testers/${tester.id}/edit`} className="admin-row-action is-quiet">Edit</Link>
-                      <button type="button" className="admin-row-action is-quiet" onClick={() => void removeTester(tester)}>
+                      <Link to={`/admin/testers/${tester.id}/edit`} className="admin-row-action is-edit">Edit</Link>
+                      <button type="button" className="admin-row-action is-delete" onClick={() => void removeTester(tester)}>
                         Delete
                       </button>
                     </div>

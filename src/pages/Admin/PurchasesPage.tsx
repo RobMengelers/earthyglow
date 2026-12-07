@@ -204,13 +204,13 @@ export default function PurchasesPage() {
                       <div className="admin-row-actions">
                         <Link
                           to={`/admin/purchases/${purchase.id}/edit`}
-                          className="admin-row-action is-quiet"
+                          className="admin-row-action is-edit"
                         >
                           Edit
                         </Link>
                         <button
                           type="button"
-                          className="admin-row-action is-quiet"
+                          className="admin-row-action is-delete"
                           onClick={() => void removePurchase(purchase)}
                         >
                           Delete
