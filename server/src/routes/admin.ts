@@ -1,4 +1,5 @@
-import { addCustomMaterialUsage, applyMaterialUsage, deductOrderMaterials, recipeMaterialUsage, type CustomMaterial } from '../material-stock.js'
+import { addCustomMaterialUsage, applyMaterialUsage, recipeMaterialUsage, type CustomMaterial } from '../material-stock.js'
+import { adjustProductStock, moveProductStock, syncOrderStock, type StockLine } from '../product-stock.js'
 import { Prisma, type OrderStatus } from '@prisma/client'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { gzipSync, gunzipSync } from 'node:zlib'
@@ -334,6 +335,70 @@ function serializeRecipe(recipe: RecipeWithRelations) {
       ingredients.length === 0
         ? 0
         : Math.min(...ingredients.map((ingredient) => ingredient.possibleUnits)),
+  }
+}
+
+const inventoryAdjustSchema = z.object({
+  productId: z.string().min(1),
+  variantId: z.string().optional().default(''),
+  colorId: z.string().optional().default(''),
+  delta: z.number().int().refine((delta) => delta !== 0 && Math.abs(delta) <= 1000, 'Change the stock by 1 to 1000'),
+})
+
+// Picks the recipe a version is made with: exact, then size, then colour, then
+// the product default (the same precedence as recipeMaterialUsage).
+function versionRecipe<T extends { productId: string; variantId: string | null; colorId: string | null }>(
+  recipes: T[], productId: string, variantId: string, colorId: string,
+): T | undefined {
+  return recipes
+    .filter((recipe) => recipe.productId === productId &&
+      (!recipe.variantId || recipe.variantId === variantId) &&
+      (!recipe.colorId || recipe.colorId === colorId))
+    .sort((a, b) => (Number(!!b.variantId) * 2 + Number(!!b.colorId)) - (Number(!!a.variantId) * 2 + Number(!!a.colorId)))[0]
+}
+
+async function loadInventory() {
+  const [products, stock, recipes] = await Promise.all([
+    prisma.product.findMany({
+      where: { active: true },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        variants: { where: { active: true }, orderBy: [{ priceCents: 'asc' }, { id: 'asc' }], select: { id: true, label: true } },
+        colors: { where: { active: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, label: true } },
+      },
+    }),
+    prisma.productStock.findMany(),
+    prisma.recipe.findMany({
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      select: { productId: true, variantId: true, colorId: true, ingredients: { include: { material: true } } },
+    }),
+  ])
+  const onShelf = new Map(stock.map((row) => [`${row.productId}|${row.variantId}|${row.colorId}`, row.quantity]))
+  return {
+    products: products.map((product) => {
+      const sizes = product.variants.length ? product.variants : [{ id: '', label: '' }]
+      const colors = product.colors.length ? product.colors : [{ id: '', label: '' }]
+      const versions = sizes.flatMap((size) => colors.map((color) => {
+        const recipe = versionRecipe(recipes, product.id, size.id, color.id)
+        // The tightest ingredient decides how many more can be made.
+        const limits = (recipe?.ingredients ?? []).map((ingredient) => ({
+          material: ingredient.material.name,
+          units: possibleUnits(ingredient.material.quantity, ingredient.amount),
+        }))
+        const tightest = limits.length ? limits.reduce((low, limit) => (limit.units < low.units ? limit : low)) : null
+        return {
+          variantId: size.id,
+          colorId: color.id,
+          label: [size.label, color.label].filter(Boolean).join(' · '),
+          stock: onShelf.get(`${product.id}|${size.id}|${color.id}`) ?? 0,
+          canMake: tightest ? tightest.units : null,
+          limitedBy: tightest?.material ?? null,
+        }
+      }))
+      return { id: product.id, name: product.name, versions }
+    }),
   }
 }
 
@@ -800,7 +865,10 @@ export async function adminRoutes(app: FastifyInstance) {
               ...selection,
             })
 
-        await deductOrderMaterials(tx, saved.id, Boolean(id))
+        // An edit to an order that was already sent moves the inventory to
+        // its new lines. Materials are not touched: those went when the
+        // products were added to the inventory.
+        if (id) await syncOrderStock(tx, saved.id, { onlyIfDeducted: true })
         return saved
       })
 
@@ -848,17 +916,20 @@ export async function adminRoutes(app: FastifyInstance) {
   app.post('/api/admin/orders', { preHandler: requireAdmin }, saveManualOrder)
   app.put('/api/admin/orders/:id', { preHandler: requireAdmin }, saveManualOrder)
 
-  // Deleting a custom order removes it with its lines and gives its materials
-  // back. Online orders stay: they belong to a real payment (refund those).
+  // Deleting a custom order removes it with its lines. If it was already sent,
+  // its products go back on the inventory. Online orders stay: they belong to a
+  // real payment (refund those).
   app.delete('/api/admin/orders/:id', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     try {
       const outcome = await prisma.$transaction(async (tx) => {
-        const order = await tx.order.findUnique({ where: { id }, select: { isManual: true, materialDeductions: true } })
+        const order = await tx.order.findUnique({ where: { id }, select: { isManual: true } })
         if (!order) return 'missing' as const
         if (!order.isManual) return 'online' as const
-        await tx.order.delete({ where: { id } })
-        await applyMaterialUsage(tx, order.materialDeductions as Record<string, number>, {})
+        // The deleted row's own snapshot: a concurrent delete fails with P2025
+        // instead of returning the products twice.
+        const deleted = await tx.order.delete({ where: { id }, select: { stockDeductions: true } })
+        await moveProductStock(tx, deleted.stockDeductions as StockLine[], [])
         return 'deleted' as const
       })
       if (outcome === 'missing') return reply.code(404).send({ error: 'Order not found' })
@@ -1545,10 +1616,15 @@ export async function adminRoutes(app: FastifyInstance) {
     const params = request.params as { id: string }
     const order = await prisma.order.findUnique({ where: { id: params.id }, include: { customer: true } })
     if (!order) return reply.code(404).send({ error: 'Order not found' })
-    const updated = await prisma.order.update({
-      where: { id: order.id },
-      data: { fulfillmentStatus: status, carrier: !skipEmail && typeof body.carrier === 'string' && body.carrier.trim() ? body.carrier.trim() : order.carrier, trackingCode: !skipEmail && typeof body.trackingCode === 'string' && body.trackingCode.trim() ? body.trackingCode.trim() : order.trackingCode, fulfilledAt: status === 'processed' ? new Date() : null, fulfillmentEmailSentAt: status === 'open' ? null : order.fulfillmentEmailSentAt },
-      include: { customer: true, items: true },
+    // Sending takes the order's products off the inventory, reopening puts
+    // them back. Materials stay as they are either way.
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: { fulfillmentStatus: status, carrier: !skipEmail && typeof body.carrier === 'string' && body.carrier.trim() ? body.carrier.trim() : order.carrier, trackingCode: !skipEmail && typeof body.trackingCode === 'string' && body.trackingCode.trim() ? body.trackingCode.trim() : order.trackingCode, fulfilledAt: status === 'processed' ? new Date() : null, fulfillmentEmailSentAt: status === 'open' ? null : order.fulfillmentEmailSentAt },
+      })
+      await syncOrderStock(tx, order.id)
+      return tx.order.findUniqueOrThrow({ where: { id: order.id }, include: { customer: true, items: true } })
     })
     if (status === 'processed' && !skipEmail && !order.fulfillmentEmailSentAt) {
       try {
@@ -1625,6 +1701,28 @@ export async function adminRoutes(app: FastifyInstance) {
       }),
     ])
     return { materials, recipes: recipes.map(serializeRecipe) }
+  })
+
+  // The inventory: every active product version with how many are on the
+  // shelf and how many the materials can still make. Admin-only; the store
+  // never reads it, so customers can order regardless of stock.
+  app.get('/api/admin/inventory', { preHandler: requireAdmin }, async () => loadInventory())
+
+  // The + and − buttons. Adding products takes their recipe's materials,
+  // removing them gives the materials back.
+  app.post('/api/admin/inventory/adjust', { preHandler: requireAdmin }, async (request, reply) => {
+    const parsed = inventoryAdjustSchema.safeParse(request.body)
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid change' })
+    const { productId, variantId, colorId, delta } = parsed.data
+    const line = await resolveCatalogLine(productId, variantId || undefined, colorId || undefined)
+    if ('error' in line) return reply.code(400).send({ error: line.error })
+    await prisma.$transaction((tx) => adjustProductStock(tx, {
+      productId: line.productId,
+      variantId: line.variantId ?? '',
+      colorId: line.colorId ?? '',
+      quantity: delta,
+    }))
+    return loadInventory()
   })
 
   // Adds a new material type (wax, scent, …) with its starting amount.

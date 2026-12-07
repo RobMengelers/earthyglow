@@ -256,7 +256,7 @@ export default function OrdersPage() {
       setReloadKey((key) => key + 1)
       setFlash({
         tone: 'success',
-        text: `${order.orderNumber} deleted and its materials returned to stock.`,
+        text: `${order.orderNumber} deleted.${order.stockDeductedAt ? ' Its products are back in the inventory.' : ''}`,
       })
     } catch (error) {
       setFlash({
@@ -517,7 +517,7 @@ function DeleteDialog({
   return (
     <Modal
       title="Delete custom order"
-      description="The order and its invoice are removed and its materials go back into stock. If you already gave the customer the invoice, keep a copy for your books first. This cannot be undone."
+      description="The order and its invoice are removed. If it was already sent, its products go back into the inventory. If you already gave the customer the invoice, keep a copy for your books first. This cannot be undone."
       onClose={onClose}
     >
       <div className="admin-confirmation">

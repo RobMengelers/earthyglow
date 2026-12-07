@@ -16,6 +16,7 @@ export default [
     route('purchases', './pages/Admin/PurchasesPage.tsx'),
     route('purchases/new', './pages/Admin/NewPurchasePage.tsx'),
     route('purchases/:id/edit', './pages/Admin/EditPurchasePage.tsx'),
+    route('inventory', './pages/Admin/InventoryPage.tsx'),
     route('materials', './pages/Admin/MaterialsPage.tsx'),
     route('materials/new', './pages/Admin/NewMaterialPage.tsx'),
     route('recipes/new', './pages/Admin/NewRecipePage.tsx'),

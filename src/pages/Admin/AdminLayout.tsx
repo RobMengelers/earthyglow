@@ -191,6 +191,9 @@ function AdminShell() {
           <NavLink to="/admin/purchases" end className="admin-nav-link">
             Purchases
           </NavLink>
+          <NavLink to="/admin/inventory" end className="admin-nav-link">
+            Inventory
+          </NavLink>
           <NavLink to="/admin/materials" end className="admin-nav-link">
             Materials &amp; recipes
           </NavLink>
