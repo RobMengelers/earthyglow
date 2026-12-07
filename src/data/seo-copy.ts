@@ -51,6 +51,10 @@ export const productSeo: Record<Locale, Record<string, SeoCopy>> = {
       title: 'Hot Cocoa chocolade geurkaars',
       description: 'Knusse geurkaars in een glazen pot met de geur Pain au Chocolat: rijke chocolade en vers gebakken croissant. Handgemaakt, ongeveer 150 g was.',
     },
+    'champagne-candle': {
+      title: 'Champagne Candle in champagneglas',
+      description: 'Feestelijke geurkaars in een elegant champagneglas met drie parels en de geur Dark Honey & Tobacco. Handgemaakt, ca. 130 g was. Perfect voor Oud & Nieuw.',
+    },
     'gluhwein': {
       title: 'Glühwein kerstkaars',
       description: 'Feestelijke kerstkaars met de geur Mulled Wine: warme kruiden en een vol, fruitig karakter, net als een beker glühwein. Handgemaakt, ongeveer 150 g.',
@@ -157,6 +161,10 @@ export const productSeo: Record<Locale, Record<string, SeoCopy>> = {
       title: 'Hot Cocoa Chocolate Scented Candle',
       description: 'Cosy scented candle in a glass jar with the Pain au Chocolat scent: rich chocolate and freshly baked croissant. Handmade, about 150 g of wax.',
     },
+    'champagne-candle': {
+      title: 'Champagne Glass Candle',
+      description: 'Festive scented candle in an elegant champagne glass with three pearls and the Dark Honey & Tobacco scent. Handmade, about 130 g wax. Perfect for New Year.',
+    },
     'gluhwein': {
       title: 'Glühwein Christmas Candle',
       description: 'Festive Christmas candle in the Mulled Wine scent: warm spices and a rich, fruity character, just like a mug of glühwein. Handmade, about 150 g.',
@@ -262,6 +270,10 @@ export const productSeo: Record<Locale, Record<string, SeoCopy>> = {
     'hot-cocoa': {
       title: 'Hot Cocoa Schokoladen-Duftkerze',
       description: 'Gemütliche Duftkerze im Glas mit dem Duft Pain au Chocolat: reiche Schokolade und frisch gebackenes Croissant. Handgemacht, etwa 150 g Wachs.',
+    },
+    'champagne-candle': {
+      title: 'Champagner-Kerze im Sektglas',
+      description: 'Festliche Duftkerze im eleganten Champagnerglas mit drei Perlen und dem Duft Dark Honey & Tobacco. Handgemacht, etwa 130 g Wachs. Ideal für Silvester.',
     },
     'gluhwein': {
       title: 'Glühwein Weihnachtskerze',

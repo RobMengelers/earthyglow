@@ -31,7 +31,7 @@ export const seasons = [
     id: 'winter',
     label: 'Winter',
     description: 'Cosy candles to brighten the darkest days of the year.',
-    productIds: ['festive-glow-box', 'hot-cocoa', 'gluhwein', 'winter-wonderland-candle', 'christmas-bubble-candle', 'christmas-tree-dinner-candle', 'twisted-tree-candle', 'sweet-christmas-wax-melts', 'white-christmas-wax-melts'],
+    productIds: ['festive-glow-box', 'hot-cocoa', 'gluhwein', 'champagne-candle', 'winter-wonderland-candle', 'christmas-bubble-candle', 'christmas-tree-dinner-candle', 'twisted-tree-candle', 'sweet-christmas-wax-melts', 'white-christmas-wax-melts'],
     coverProductId: 'festive-glow-box',
   },
 ]
@@ -46,8 +46,14 @@ export const holidays = [
   {
     id: 'christmas',
     label: 'Christmas',
-    description: 'Cosy festive candles - coming soon.',
-    productIds: ['festive-glow-box', 'hot-cocoa', 'gluhwein', 'winter-wonderland-candle', 'christmas-bubble-candle', 'christmas-tree-dinner-candle', 'twisted-tree-candle', 'sweet-christmas-wax-melts', 'white-christmas-wax-melts'],
+    description: 'Cosy festive candles and wax melts for the holidays.',
+    productIds: ['festive-glow-box', 'hot-cocoa', 'gluhwein', 'champagne-candle', 'winter-wonderland-candle', 'christmas-bubble-candle', 'christmas-tree-dinner-candle', 'twisted-tree-candle', 'sweet-christmas-wax-melts', 'white-christmas-wax-melts'],
+  },
+  {
+    id: 'new-year',
+    label: 'New Year’s Eve',
+    description: 'Sparkling candles to toast the new year with.',
+    productIds: ['champagne-candle'],
   },
 ]
 

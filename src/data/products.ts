@@ -256,6 +256,16 @@ export const collections: Collection[] = [
           'Bring the warm and festive feeling of Christmas into your home with our Glühwein Candle. Scented with Mulled Wine, this cozy fragrance combines warm spices with a rich, fruity character, inspired by a classic cup of glühwein. \n\n Handmade with approximately 150 g of wax in a glass jar measuring around 9 cm high, making it a perfect candle for cozy winter evenings and the holiday season. \n\n Approx. 150 g wax | Approx. 9 cm high | Mulled Wine fragrance',
       },
       {
+        id: 'champagne-candle',
+        name: 'Champagne Candle',
+        priceCents: 995,
+        image: '/images/champagne-candle.webp',
+        images: ['/images/products/champagne-candle/image-1.webp'],
+        collectionId: 'scented-glow',
+        description:
+          'Bring a festive, luxurious feeling into your home with our Champagne Candle. Scented with Dark Honey & Tobacco, this warm fragrance combines sweet honey with deep, rich tobacco notes for a stylish and atmospheric scent experience. \n\n Handmade with approximately 130 g of wax in an elegant champagne glass of around 15.5 cm high. The three pearls on top give the candle an extra festive look, perfect for New Year’s Eve, a birthday or any other moment worth celebrating. \n\n Approx. 130 g wax | Approx. 15.5 cm high | Dark Honey & Tobacco fragrance',
+      },
+      {
         id: 'winter-wonderland-candle',
         name: 'Winter Wonderland Candle',
         priceCents: 1495,

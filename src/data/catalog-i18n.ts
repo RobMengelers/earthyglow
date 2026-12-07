@@ -34,6 +34,8 @@ export const productDescriptions: Record<Translated, Record<string, string>> = {
       'Breng wat extra gezelligheid in huis met onze Hot Cocoa-kaars. Met de geur Pain au Chocolat vult deze warme, verwennende geur je huis met het troostende aroma van rijke chocolade en vers gebakken croissant. \n\n Met de hand gemaakt met ongeveer 150 g was in een glazen pot van zo’n 9 cm hoog: de perfecte knusse kaars voor de koudere maanden. \n\n Ca. 150 g was | Ca. 9 cm hoog | Geur: Pain au Chocolat',
     gluhwein:
       'Haal het warme, feestelijke kerstgevoel in huis met onze Glühwein-kaars. Met de geur Mulled Wine combineert deze knusse geur warme kruiden met een vol, fruitig karakter, geïnspireerd op een klassieke beker glühwein. \n\n Met de hand gemaakt met ongeveer 150 g was in een glazen pot van zo’n 9 cm hoog: een perfecte kaars voor knusse winteravonden en de feestdagen. \n\n Ca. 150 g was | Ca. 9 cm hoog | Geur: Mulled Wine',
+    'champagne-candle':
+      'Breng een feestelijk en luxe gevoel in huis met onze Champagne Candle. Met de geur Dark Honey & Tobacco combineert deze warme geur zoete honing met diepe, rijke tabakstonen voor een stijlvolle en sfeervolle geurbeleving. \n\n Met de hand gemaakt met ongeveer 130 g wax in een elegant champagneglas van circa 15,5 cm hoog. De drie parels bovenop geven de kaars een extra feestelijke uitstraling, perfect voor Oud & Nieuw, een verjaardag of elk ander moment dat gevierd mag worden. \n\n Ca. 130 g wax | Ca. 15,5 cm hoog | Geur: Dark Honey & Tobacco',
     'winter-wonderland-candle':
       'Haal het frisse gevoel van een winterbos in huis met onze Winter Wonderland-kaars. De geur opent met frisse tonen van dennennaalden, cipres, eucalyptus en pepermunt, gevolgd door een warm hart van zilverspar. Cederhout en harsige basistonen geven de geur een diepe, houtige en troostende afdronk. \n\n De kaars is met de hand gemaakt met ongeveer 245 g was en zit in een lage glazen pot van zo’n 7 cm hoog en ongeveer 12 cm in doorsnee. \n\n Ca. 245 g was | Ca. 7 cm hoog | Ca. 12 cm doorsnee | Geur: Nordic Cedar',
     column:
@@ -88,6 +90,8 @@ export const productDescriptions: Record<Translated, Record<string, string>> = {
       'Hol dir ein bisschen extra Gemütlichkeit nach Hause mit unserer Hot Cocoa Kerze. Mit dem Duft Pain au Chocolat erfüllt dieser warme, verwöhnende Duft deinen Raum mit dem wohligen Aroma von reicher Schokolade und frisch gebackenem Gebäck. \n\n Von Hand gemacht mit etwa 150 g Wachs in einem rund 9 cm hohen Glas – die perfekte gemütliche Kerze für die kälteren Monate. \n\n Ca. 150 g Wachs | Ca. 9 cm hoch | Duft: Pain au Chocolat',
     gluhwein:
       'Hol dir das warme, festliche Weihnachtsgefühl nach Hause mit unserer Glühwein Kerze. Mit dem Duft Mulled Wine verbindet dieser gemütliche Duft warme Gewürze mit einem vollen, fruchtigen Charakter, inspiriert von einer klassischen Tasse Glühwein. \n\n Von Hand gemacht mit etwa 150 g Wachs in einem rund 9 cm hohen Glas – eine perfekte Kerze für gemütliche Winterabende und die Feiertage. \n\n Ca. 150 g Wachs | Ca. 9 cm hoch | Duft: Mulled Wine',
+    'champagne-candle':
+      'Hol dir ein festliches, luxuriöses Gefühl nach Hause mit unserer Champagne Candle. Mit dem Duft Dark Honey & Tobacco verbindet dieser warme Duft süßen Honig mit tiefen, vollen Tabaknoten zu einem stilvollen, stimmungsvollen Dufterlebnis. \n\n Von Hand gemacht mit etwa 130 g Wachs in einem eleganten, rund 15,5 cm hohen Champagnerglas. Die drei Perlen obendrauf verleihen der Kerze einen besonders festlichen Look – perfekt für Silvester, einen Geburtstag oder jeden anderen Moment, der gefeiert werden darf. \n\n Ca. 130 g Wachs | Ca. 15,5 cm hoch | Duft: Dark Honey & Tobacco',
     'winter-wonderland-candle':
       'Hol dir das frische Gefühl eines Winterwaldes nach Hause mit unserer Winter Wonderland Kerze. Der Duft öffnet mit frischen Noten von Kiefernnadeln, Zypresse, Eukalyptus und Pfefferminze, gefolgt von einem warmen Herz aus Tannenbalsam. Zedernholz und harzige Basisnoten geben dem Duft einen tiefen, holzigen und wohltuenden Ausklang. \n\n Die Kerze ist von Hand gemacht mit etwa 245 g Wachs und kommt in einem flachen Glas, rund 7 cm hoch und etwa 12 cm im Durchmesser. \n\n Ca. 245 g Wachs | Ca. 7 cm hoch | Ca. 12 cm Durchmesser | Duft: Nordic Cedar',
     column:
@@ -173,7 +177,8 @@ export const seasonCopy: Record<Translated, Record<string, { label: string; desc
     autumn: { label: 'Herfst', description: 'Pumpkin spice, rokerige vanille en een paar kleine spookjes voor het seizoen.' },
     winter: { label: 'Winter', description: 'Knusse kaarsen om de donkerste dagen van het jaar op te vrolijken.' },
     halloween: { label: 'Halloween', description: 'Maak kennis met de kleine spookjes die ik heb gemaakt voor jouw Halloween-tafel en -huis.' },
-    christmas: { label: 'Kerst', description: 'Knusse feestelijke kaarsen – binnenkort verkrijgbaar.' },
+    christmas: { label: 'Kerst', description: 'Knusse feestelijke kaarsen en wax melts voor de feestdagen.' },
+    'new-year': { label: 'Oud & Nieuw', description: 'Feestelijke kaarsen om het nieuwe jaar mee in te luiden.' },
   },
   de: {
     summer: { label: 'Sommer', description: 'Formen vom Meer und Blumen für ein bisschen Sommer zu Hause.' },
@@ -181,7 +186,8 @@ export const seasonCopy: Record<Translated, Record<string, { label: string; desc
     autumn: { label: 'Herbst', description: 'Pumpkin Spice, rauchige Vanille und ein paar kleine Gespenster für die Saison.' },
     winter: { label: 'Winter', description: 'Gemütliche Kerzen, die die dunkelsten Tage des Jahres erhellen.' },
     halloween: { label: 'Halloween', description: 'Lerne die kleinen Gespenster kennen, die ich für deinen Halloween-Tisch und dein Zuhause gemacht habe.' },
-    christmas: { label: 'Weihnachten', description: 'Gemütliche festliche Kerzen – bald erhältlich.' },
+    christmas: { label: 'Weihnachten', description: 'Gemütliche festliche Kerzen und Wax Melts für die Feiertage.' },
+    'new-year': { label: 'Silvester', description: 'Festliche Kerzen, um auf das neue Jahr anzustoßen.' },
   },
 }
 
