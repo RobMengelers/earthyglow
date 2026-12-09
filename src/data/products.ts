@@ -81,7 +81,6 @@ const naturalGlowPalette: Omit<ProductColor, 'images'>[] = [
   { id: 'white', label: 'White', swatch: '#f0ebe1', base: true },
   { id: 'pink', label: 'Pink', swatch: '#e8a1b5' },
   { id: 'purple', label: 'Purple', swatch: '#9b72c4' },
-  { id: 'brown', label: 'Brown', swatch: '#8a6a52' },
   { id: 'baby-blue', label: 'Baby blue', swatch: '#9fc9e8' },
 ]
 
@@ -297,7 +296,7 @@ export const collections: Collection[] = [
           'Straight, ribbed lines and a simple column shape, poured by hand with 100% soy wax. Fragrance-free, so you can enjoy the candlelight without an added scent.',
         variantLabel: 'size or bundle',
         colorLabel: 'colour',
-        colors: naturalGlowColors('column', { 'white': 3, 'pink': 1, 'purple': 1, 'brown': 1, 'baby-blue': 1 }),
+        colors: naturalGlowColors('column', { 'white': 3, 'pink': 1, 'purple': 1, 'baby-blue': 1 }),
         variants: [
           { id: 'column-small', label: 'Small', priceCents: 995, image: '/images/products/column/white/image-3.webp' },
           { id: 'column-large', label: 'Large', priceCents: 1295, image: '/images/products/column/white/image-2.webp' },
@@ -315,7 +314,7 @@ export const collections: Collection[] = [
           'A ribbed pillar candle for a table or a favourite corner of your home. I pour it by hand with 100% soy wax and leave it fragrance-free.',
         variantLabel: 'size or bundle',
         colorLabel: 'colour',
-        colors: naturalGlowColors('pillar', { 'white': 5, 'pink': 1, 'purple': 1, 'brown': 1, 'baby-blue': 1 }),
+        colors: naturalGlowColors('pillar', { 'white': 5, 'pink': 1, 'purple': 1, 'baby-blue': 1 }),
         variants: [
           { id: 'pillar-small', label: 'Small', priceCents: 695, image: '/images/products/pillar/white/image-5.webp' },
           { id: 'pillar-medium', label: 'Medium', priceCents: 995, image: '/images/products/pillar/white/image-4.webp' },
@@ -334,7 +333,7 @@ export const collections: Collection[] = [
           'Soft twists and rounded lines give this candle its shape. Poured by hand with 100% soy wax, with no added fragrance.',
         variantLabel: 'size or bundle',
         colorLabel: 'colour',
-        colors: naturalGlowColors('spiral', { 'white': 5, 'pink': 1, 'purple': 1, 'brown': 1, 'baby-blue': 1 }),
+        colors: naturalGlowColors('spiral', { 'white': 5, 'pink': 1, 'purple': 1, 'baby-blue': 1 }),
         variants: [
           { id: 'spiral-small', label: 'Small', priceCents: 695, image: '/images/products/spiral/white/image-5.webp' },
           { id: 'spiral-medium', label: 'Medium', priceCents: 995, image: '/images/products/spiral/white/image-4.webp' },
@@ -353,7 +352,7 @@ export const collections: Collection[] = [
           'A small reminder of the seaside, with curved lines inspired by a shell. Poured by hand with 100% soy wax and no added fragrance.',
         variantLabel: 'size or bundle',
         colorLabel: 'colour',
-        colors: naturalGlowColors('shell', { 'white': 3, 'pink': 1, 'purple': 1, 'brown': 1, 'baby-blue': 1 }),
+        colors: naturalGlowColors('shell', { 'white': 3, 'pink': 1, 'purple': 1, 'baby-blue': 1 }),
         variants: [
           { id: 'shell-small', label: 'Small', priceCents: 495, image: '/images/products/shell/white/image-3.webp' },
           { id: 'shell-large', label: 'Large', priceCents: 895, image: '/images/products/shell/white/image-2.webp' },
@@ -371,7 +370,7 @@ export const collections: Collection[] = [
           'A simple arch shape that looks lovely on its own or beside your favourite objects. Made by hand with 100% soy wax and no added fragrance.',
         variantLabel: 'size or bundle',
         colorLabel: 'colour',
-        colors: naturalGlowColors('arch', { 'white': 4, 'pink': 1, 'purple': 1, 'brown': 1, 'baby-blue': 1 }),
+        colors: naturalGlowColors('arch', { 'white': 4, 'pink': 1, 'purple': 1, 'baby-blue': 1 }),
         variants: [
           { id: 'arch-small', label: 'Small', priceCents: 495, image: '/images/products/arch/white/image-4.webp' },
           { id: 'arch-medium', label: 'Medium', priceCents: 695, image: '/images/products/arch/white/image-3.webp' },
@@ -390,7 +389,7 @@ export const collections: Collection[] = [
           'Rounded, playful bubbles in a candle you can tuck into a favourite corner. I pour it by hand with 100% soy wax and leave it fragrance-free.',
         variantLabel: 'size or bundle',
         colorLabel: 'colour',
-        colors: naturalGlowColors('bubble', { 'white': 4, 'pink': 1, 'purple': 1, 'brown': 1, 'baby-blue': 1 }),
+        colors: naturalGlowColors('bubble', { 'white': 4, 'pink': 1, 'purple': 1, 'baby-blue': 1 }),
         variants: [
           { id: 'bubble-small', label: 'Small', priceCents: 495, image: '/images/products/bubble/white/image-2.webp' },
           { id: 'bubble-medium', label: 'Medium', priceCents: 695, image: '/images/products/bubble/white/image-3.webp' },

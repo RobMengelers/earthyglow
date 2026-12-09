@@ -153,12 +153,12 @@ test('the colour never changes the price', async () => {
   })
   stub(prisma.order, 'update', async () => ({}))
   const response = await checkout([
-    { id: 'column', quantity: 1, variantId: 'column-small', colorId: 'brown' },
+    { id: 'column', quantity: 1, variantId: 'column-small', colorId: 'purple' },
     { id: 'column', quantity: 1, variantId: 'column-small', colorId: 'pink' },
   ])
   assert.equal(response.statusCode, 200, response.body)
   assert.deepEqual(saved?.items.create.map((line) => [line.colorLabel, line.unitPriceCents]), [
-    ['Brown', 995], ['Pink', 995],
+    ['Purple', 995], ['Pink', 995],
   ])
 })
 
