@@ -44,6 +44,8 @@ const productCopy = defineCopy({
     decrease: 'Decrease quantity',
     increase: 'Increase quantity',
     add: 'Add to cart',
+    onlyLeft: (n: number) => `Only ${n} left`,
+    allInCart: 'All available ones are in your cart',
     handmade: 'Made by hand, small differences in colour and finish are part of each candle.',
     explore: 'Explore more',
     moreFrom: 'More from this collection',
@@ -74,6 +76,8 @@ const productCopy = defineCopy({
     decrease: 'Aantal verlagen',
     increase: 'Aantal verhogen',
     add: 'In winkelmand',
+    onlyLeft: (n: number) => `Nog maar ${n} op voorraad`,
+    allInCart: 'Alle beschikbare zitten al in je winkelmand',
     handmade: 'Met de hand gemaakt: kleine verschillen in kleur en afwerking maken elke kaars uniek.',
     explore: 'Ontdek meer',
     moreFrom: 'Meer uit deze collectie',
@@ -104,6 +108,8 @@ const productCopy = defineCopy({
     decrease: 'Menge verringern',
     increase: 'Menge erhöhen',
     add: 'In den Warenkorb',
+    onlyLeft: (n: number) => `Nur noch ${n} verfügbar`,
+    allInCart: 'Alle verfügbaren liegen schon im Warenkorb',
     handmade: 'Von Hand gemacht: Kleine Unterschiede in Farbe und Finish gehören zu jeder Kerze dazu.',
     explore: 'Mehr entdecken',
     moreFrom: 'Mehr aus dieser Kollektion',
@@ -161,7 +167,7 @@ export function meta({ params }: Route.MetaArgs) {
 export function ProductPage() {
   const { productId } = useParams()
   const [searchParams] = useSearchParams()
-  const { addItem } = useCart()
+  const { addItem, shopStock, stockLeft } = useCart()
   const locale = useLocale()
   const copy = useCopy(productCopy)
   const formatPrice = useFormatPrice()
@@ -209,6 +215,13 @@ export function ProductPage() {
   if (!product) {
     return <NotFound />
   }
+
+  // The shop stock comes from the API after the page loads; until then (and
+  // for products without one) nothing is limited.
+  const stock = shopStock(product.id)
+  const soldOut = Boolean(product.soldOut) || stock === 0
+  const left = stockLeft(product.id)
+  const shownQuantity = left === null ? quantity : Math.min(quantity, Math.max(left, 1))
 
   const baseCollection = getCollection(product.collectionId)
   const collection = baseCollection && localizedCollection(baseCollection, locale)
@@ -423,7 +436,7 @@ export function ProductPage() {
                       <span className="product-gallery-count" aria-live="polite">{galleryIndex + 1} / {galleryImages.length}</span>
                     </>
                   )}
-                  {product.soldOut && (
+                  {soldOut && (
                     <span className="product-tag sold-out">{copy.soldOut}</span>
                   )}
                 </div>
@@ -456,6 +469,12 @@ export function ProductPage() {
               )}
               <h1>{product.name}</h1>
               <p className="product-detail-price">{selectedVariant?.priceCents ? formatPrice(selectedVariant.priceCents) : productPriceLabel(product, locale)}</p>
+              {stock !== null && stock > 0 && stock <= 5 && (
+                <p className="product-stock-low">
+                  <span className="product-stock-dot" aria-hidden="true" />
+                  {copy.onlyLeft(stock)}
+                </p>
+              )}
               <p className="product-detail-desc">{description}</p>
 
               {product.colors && (
@@ -528,7 +547,7 @@ export function ProductPage() {
                 ))}
               </ul>
 
-              {product.soldOut ? (
+              {soldOut ? (
                 <div className="product-detail-actions">
                   <button type="button" className="btn btn-primary" disabled>
                     {copy.soldOutButton}
@@ -544,15 +563,16 @@ export function ProductPage() {
                       <button
                         type="button"
                         aria-label={copy.decrease}
-                        onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                        onClick={() => setQuantity(Math.max(1, shownQuantity - 1))}
                       >
                         &minus;
                       </button>
-                      <span aria-live="polite">{quantity}</span>
+                      <span aria-live="polite">{shownQuantity}</span>
                       <button
                         type="button"
                         aria-label={copy.increase}
-                        onClick={() => setQuantity((current) => current + 1)}
+                        onClick={() => setQuantity(shownQuantity + 1)}
+                        disabled={left !== null && shownQuantity >= left}
                       >
                         +
                       </button>
@@ -561,10 +581,13 @@ export function ProductPage() {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    onClick={() => addItem(product, collectionTitle, quantity, selectedVariant, selectedColor)}
-                    disabled={Boolean(missingOption)}
+                    onClick={() => {
+                      addItem(product, collectionTitle, shownQuantity, selectedVariant, selectedColor)
+                      setQuantity(1)
+                    }}
+                    disabled={Boolean(missingOption) || left === 0}
                   >
-                    {missingOption ?? copy.add}
+                    {missingOption ?? (left === 0 ? copy.allInCart : copy.add)}
                   </button>
                 </div>
               )}

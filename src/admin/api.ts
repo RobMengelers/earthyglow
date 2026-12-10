@@ -1089,3 +1089,34 @@ export async function adjustInventory(
   }
   return (await response.json()) as InventoryResponse
 }
+
+// ---- Shop stock -------------------------------------------------------------
+// How many of a product customers can still order on the website. null is
+// unlimited (an empty field), 0 is sold out.
+
+export type ShopStockProduct = { id: string; name: string; shopStock: number | null }
+
+export async function fetchShopStock(token: string): Promise<ShopStockProduct[]> {
+  const response = await fetch(`${API_URL}/api/admin/shop-stock`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('Session expired')
+    throw new Error(`Failed to load the stock (${response.status})`)
+  }
+  return ((await response.json()) as { products: ShopStockProduct[] }).products
+}
+
+export async function saveShopStock(token: string, productId: string, shopStock: number | null): Promise<ShopStockProduct> {
+  const response = await fetch(`${API_URL}/api/admin/shop-stock/${encodeURIComponent(productId)}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shopStock }),
+  })
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('Session expired')
+    const body = (await response.json().catch(() => null)) as { error?: string } | null
+    throw new Error(body?.error ?? `Could not save the stock (${response.status})`)
+  }
+  return ((await response.json()) as { product: ShopStockProduct }).product
+}

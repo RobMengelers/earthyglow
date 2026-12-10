@@ -61,6 +61,10 @@ export type CartContextValue = CartTotals & {
   removeItem: (id: string) => void
   updateQuantity: (id: string, quantity: number) => void
   clearCart: () => void
+  // The shop stock of a product (null when unlimited or not loaded yet), and
+  // how many more of it fit in the cart next to what is already there.
+  shopStock: (productId: string) => number | null
+  stockLeft: (productId: string) => number | null
   coupons: AppliedCoupon[]
   couponError: string | null
   couponPending: boolean

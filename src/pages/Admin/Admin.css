@@ -2541,6 +2541,27 @@
   border-left: 2px solid var(--beige-soft);
 }
 
+.admin-stock-row {
+  grid-template-columns: minmax(0, 1fr) 14rem 7rem;
+}
+
+.admin-stock-input {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  text-align: right;
+}
+
+.admin-stock-input::placeholder {
+  color: var(--beige-deep);
+  font-style: italic;
+}
+
 .admin-inventory-row.is-version {
   padding: 0.3rem 0.5rem 0.3rem 0.9rem;
 }

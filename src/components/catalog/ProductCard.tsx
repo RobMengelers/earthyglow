@@ -3,6 +3,7 @@ import { defineCopy, Link, useCopy, useLocale } from '../../i18n'
 import { getCollection, productPriceLabel } from '../../data/products'
 import { imageAttrs, SIZES } from '../../lib/images'
 import { Reveal } from '../ui/Reveal'
+import { useCart } from '../../cart/useCart'
 
 type ProductCardProps = {
   product: Product
@@ -19,6 +20,9 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
   const collection = getCollection(product.collectionId)
   const locale = useLocale()
   const copy = useCopy(cardCopy)
+  const { shopStock } = useCart()
+  // Sold out by hand in the product data, or by the shop stock running out.
+  const soldOut = Boolean(product.soldOut) || shopStock(product.id) === 0
 
   return (
     <Reveal delay={(index % 3) * 80} className="product-card-wrap">
@@ -29,7 +33,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             alt={product.name}
             loading="lazy"
           />
-          {product.soldOut && (
+          {soldOut && (
             <span className="product-tag sold-out">{copy.soldOut}</span>
           )}
         </div>

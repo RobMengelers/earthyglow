@@ -338,6 +338,11 @@ function serializeRecipe(recipe: RecipeWithRelations) {
   }
 }
 
+// Null is unlimited, 0 is sold out.
+const shopStockSchema = z.object({
+  shopStock: z.number().int('Enter a whole number').min(0, 'Stock cannot be negative').max(100000).nullable(),
+})
+
 const inventoryAdjustSchema = z.object({
   productId: z.string().min(1),
   variantId: z.string().optional().default(''),
@@ -1723,6 +1728,30 @@ export async function adminRoutes(app: FastifyInstance) {
       quantity: delta,
     }))
     return loadInventory()
+  })
+
+  // ---- Shop stock ----
+
+  // How many of each product customers can still order on the website. Not
+  // the inventory above: this only caps the shop, and web orders count it down.
+  app.get('/api/admin/shop-stock', { preHandler: requireAdmin }, async () => {
+    const products = await prisma.product.findMany({
+      where: { active: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, shopStock: true },
+    })
+    return { products }
+  })
+
+  // Sets the number. Null (an empty field) is unlimited, 0 is sold out.
+  app.patch('/api/admin/shop-stock/:id', { preHandler: requireAdmin }, async (request, reply) => {
+    const params = request.params as { id: string }
+    const parsed = shopStockSchema.safeParse(request.body)
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid stock' })
+    const { shopStock } = parsed.data
+    const updated = await prisma.product.updateMany({ where: { id: params.id }, data: { shopStock } })
+    if (updated.count !== 1) return reply.code(404).send({ error: 'Product not found' })
+    return { product: await prisma.product.findUnique({ where: { id: params.id }, select: { id: true, name: true, shopStock: true } }) }
   })
 
   // Adds a new material type (wax, scent, …) with its starting amount.
