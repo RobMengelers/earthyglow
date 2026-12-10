@@ -102,6 +102,23 @@ test('+ adds one to the shelf and takes the recipe from the materials; − rever
   assert.equal(state.materials.wick.quantity, 3)
 })
 
+test('with useMaterials off, + and − change only the shelf count', async (t) => {
+  const state = stubInventory(t)
+  const { app, headers } = await authedApp(t)
+  const adjust = (delta: number) => app.inject({
+    method: 'POST', url: '/api/admin/inventory/adjust', headers,
+    payload: { productId: 'pillar', variantId: 'small', colorId: 'pink', delta, useMaterials: false },
+  })
+  const wax = state.materials.wax.quantity
+  const wick = state.materials.wick.quantity
+  assert.equal((await adjust(2)).statusCode, 200)
+  assert.equal(state.shelf['pillar|small|pink'], 5)
+  await adjust(-4)
+  assert.equal(state.shelf['pillar|small|pink'], 1)
+  assert.equal(state.materials.wax.quantity, wax)
+  assert.equal(state.materials.wick.quantity, wick)
+})
+
 test('adjusting refuses unknown versions, zero and non-whole changes', async (t) => {
   const state = stubInventory(t)
   const { app, headers } = await authedApp(t)

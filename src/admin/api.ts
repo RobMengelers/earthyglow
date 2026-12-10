@@ -1071,11 +1071,11 @@ export async function fetchInventory(token: string): Promise<InventoryResponse> 
 }
 
 // + adds products (and uses their materials), − takes them off (and gives the
-// materials back). Answers with the whole inventory, since the materials are
+// materials back). With useMaterials false only the shelf count changes. Answers with the whole inventory, since the materials are
 // shared and every "can still make" may have moved.
 export async function adjustInventory(
   token: string,
-  input: { productId: string; variantId: string; colorId: string; delta: number },
+  input: { productId: string; variantId: string; colorId: string; delta: number; useMaterials: boolean },
 ): Promise<InventoryResponse> {
   const response = await fetch(`${API_URL}/api/admin/inventory/adjust`, {
     method: 'POST',

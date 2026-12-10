@@ -847,6 +847,10 @@
   border-left-color: #b04738;
 }
 
+.admin-flash.is-info {
+  border-left-color: var(--amber);
+}
+
 .admin-flash button {
   border: 0;
   background: none;
@@ -2509,6 +2513,56 @@
 
 .admin-inventory {
   padding: 0.4rem 0.6rem;
+}
+
+/* The "Use materials" switch: a pill with a sliding knob, amber when off so
+   it is clear the + and − buttons leave the materials alone. */
+.admin-inventory-materials {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  font-size: 0.84rem;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-inventory-materials input {
+  appearance: none;
+  position: relative;
+  width: 2.1rem;
+  height: 1.2rem;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--olive-deep);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.admin-inventory-materials input::after {
+  content: '';
+  position: absolute;
+  top: 0.15rem;
+  left: 1.05rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: left 0.15s;
+}
+
+.admin-inventory-materials.is-off input {
+  background: var(--amber);
+}
+
+.admin-inventory-materials.is-off input::after {
+  left: 0.15rem;
+}
+
+.admin-inventory-materials input:focus-visible {
+  outline: 2px solid var(--olive-deep);
+  outline-offset: 2px;
 }
 
 .admin-inventory-list,

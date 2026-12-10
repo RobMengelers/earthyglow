@@ -348,6 +348,7 @@ const inventoryAdjustSchema = z.object({
   variantId: z.string().optional().default(''),
   colorId: z.string().optional().default(''),
   delta: z.number().int().refine((delta) => delta !== 0 && Math.abs(delta) <= 1000, 'Change the stock by 1 to 1000'),
+  useMaterials: z.boolean().optional().default(true),
 })
 
 // Picks the recipe a version is made with: exact, then size, then colour, then
@@ -1714,11 +1715,12 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin/inventory', { preHandler: requireAdmin }, async () => loadInventory())
 
   // The + and − buttons. Adding products takes their recipe's materials,
-  // removing them gives the materials back.
+  // removing them gives the materials back; with useMaterials off only the
+  // shelf count changes.
   app.post('/api/admin/inventory/adjust', { preHandler: requireAdmin }, async (request, reply) => {
     const parsed = inventoryAdjustSchema.safeParse(request.body)
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid change' })
-    const { productId, variantId, colorId, delta } = parsed.data
+    const { productId, variantId, colorId, delta, useMaterials } = parsed.data
     const line = await resolveCatalogLine(productId, variantId || undefined, colorId || undefined)
     if ('error' in line) return reply.code(400).send({ error: line.error })
     await prisma.$transaction((tx) => adjustProductStock(tx, {
@@ -1726,7 +1728,7 @@ export async function adminRoutes(app: FastifyInstance) {
       variantId: line.variantId ?? '',
       colorId: line.colorId ?? '',
       quantity: delta,
-    }))
+    }, { useMaterials }))
     return loadInventory()
   })
 

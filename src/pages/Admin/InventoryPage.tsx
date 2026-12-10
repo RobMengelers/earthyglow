@@ -58,6 +58,9 @@ export default function InventoryPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<Set<string>>(new Set())
+  // On: + and − use and give back the recipe's materials. Off: only the shelf
+  // count changes. Starts on with every visit, so it is never left off by accident.
+  const [useMaterials, setUseMaterials] = useState(true)
   // Clicks still on their way to the server. The answer of the last one wins;
   // earlier answers would briefly undo the clicks made after them.
   const inFlight = useRef(0)
@@ -90,7 +93,7 @@ export default function InventoryPage() {
     })
     inFlight.current++
     try {
-      const next = await adjustInventory(token, { productId: product.id, variantId: version.variantId, colorId: version.colorId, delta })
+      const next = await adjustInventory(token, { productId: product.id, variantId: version.variantId, colorId: version.colorId, delta, useMaterials })
       inFlight.current--
       if (inFlight.current === 0) setData(next)
     } catch (error) {
@@ -163,8 +166,9 @@ export default function InventoryPage() {
         <div>
           <h1>Inventory</h1>
           <p className="admin-page-sub">
-            Finished products on the shelf. + uses the recipe&apos;s materials, − gives them back.
-            Sending an order takes its products off. The shop itself never looks at this.
+            Finished products on the shelf. + uses the recipe&apos;s materials, − gives them back;
+            switch off Use materials to change only the count. Sending an order takes its products
+            off. The shop itself never looks at this.
           </p>
         </div>
         <div className="admin-page-actions">
@@ -189,6 +193,12 @@ export default function InventoryPage() {
           <button type="button" onClick={() => setFlash(undefined)} aria-label="Dismiss">
             ×
           </button>
+        </p>
+      )}
+
+      {!useMaterials && (
+        <p className="admin-flash is-info" role="status">
+          <span>+ and − now change only the shelf count; the materials stay as they are.</span>
         </p>
       )}
 
@@ -229,6 +239,10 @@ export default function InventoryPage() {
           ))}
         </div>
         <div className="admin-toolbar-right">
+          <label className={`admin-inventory-materials${useMaterials ? '' : ' is-off'}`}>
+            <input type="checkbox" role="switch" checked={useMaterials} onChange={(event) => setUseMaterials(event.target.checked)} />
+            <span>Use materials</span>
+          </label>
           <div className="admin-search">
             <input
               type="search"
