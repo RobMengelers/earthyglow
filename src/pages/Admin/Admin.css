@@ -2807,3 +2807,15 @@
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+
+.admin-to-make-tag {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--beige-soft);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--body);
+  vertical-align: middle;
+}

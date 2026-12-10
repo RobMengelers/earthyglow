@@ -1128,6 +1128,8 @@ export async function saveShopStock(token: string, productId: string, shopStock:
 export type ToMakeLine = {
   productId: string
   name: string
+  // A custom item from a manual order: no catalog product, told apart by name.
+  custom?: boolean
   variantLabel: string | null
   colorLabel: string | null
   quantity: number

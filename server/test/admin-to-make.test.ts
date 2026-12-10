@@ -29,6 +29,11 @@ test('to make adds up the unticked lines of every paid order still to send', asy
       line('o2', 'pillar', 1, { variantId: 'pillar-large', variantLabel: 'Large', colorId: 'pink', colorLabel: 'Pink' }),
       line('o2', 'pillar', 1, { variantId: 'pillar-small', variantLabel: 'Small', colorId: 'pink', colorLabel: 'Pink' }),
       line('o2', 'gluhwein', 3),
+      // Custom lines all share the product id "custom" and are told apart by
+      // name; a difference in capitals is the same item.
+      line('o4', 'custom', 2, { name: 'Winter Wonderland' }),
+      line('o5', 'custom', 1, { name: 'Winter wonderland ' }),
+      line('o5', 'custom', 1, { name: 'Champagne' }),
       // Already made and packed: left out, but counted as ticked.
       line('o3', 'gluhwein', 4, { checked: true }),
     ]
@@ -41,10 +46,11 @@ test('to make adds up the unticked lines of every paid order still to send', asy
   assert.equal(response.statusCode, 200, response.body)
   assert.deepEqual(where, { order: { status: 'paid', fulfillmentStatus: 'open' } })
   const body = response.json()
-  assert.equal(body.orders, 2)
+  assert.equal(body.orders, 4)
   assert.equal(body.ticked, 4)
   assert.deepEqual(body.lines.map((l: { productId: string; variantLabel: string | null; quantity: number }) => [l.productId, l.variantLabel, l.quantity]), [
-    ['pillar', 'Large', 3], ['pillar', 'Small', 1], ['gluhwein', null, 3],
+    ['pillar', 'Large', 3], ['pillar', 'Small', 1], ['gluhwein', null, 3], ['custom', null, 3], ['custom', null, 1],
   ])
+  assert.deepEqual(body.lines.filter((l: { custom: boolean }) => l.custom).map((l: { name: string }) => l.name), ['Winter Wonderland', 'Champagne'])
   assert.equal((await app.inject({ url: '/api/admin/orders/to-make' })).statusCode, 401)
 })
