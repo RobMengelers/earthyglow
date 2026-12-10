@@ -1,7 +1,7 @@
 import type { OrderStatus } from '@prisma/client'
 import type { FastifyInstance } from 'fastify'
 import { sendNewOrderNotification, sendOrderInvoice } from '../email.js'
-import { getPaymentInfo } from '../mollie.js'
+import { getPaymentInfo, type PaymentInfo } from '../mollie.js'
 import { prisma } from '../prisma.js'
 import { releaseShopStock } from '../shop-stock.js'
 
@@ -12,6 +12,15 @@ const statusMap: Record<string, OrderStatus> = {
   failed: 'failed',
   expired: 'expired',
   canceled: 'canceled',
+}
+
+// The order status a Mollie webhook leads to. Mollie calls the webhook again
+// when a refund is made, but the payment's status stays 'paid' then: a refunded
+// order must never be turned back into a paid one.
+export function nextOrderStatus(current: OrderStatus, info: PaymentInfo): OrderStatus {
+  if (current === 'refunded') return 'refunded'
+  if (info.fullyRefunded) return 'refunded'
+  return statusMap[info.status] ?? current
 }
 
 export async function webhookRoutes(app: FastifyInstance) {
@@ -53,12 +62,12 @@ export async function webhookRoutes(app: FastifyInstance) {
       return reply.send({ ok: true })
     }
 
-    const status = statusMap[info.status] ?? order.status
+    const status = nextOrderStatus(order.status, info)
 
     if (status !== order.status) {
       await prisma.order.update({
         where: { id: order.id },
-        data: { status, ...(status === 'paid' ? { paidAt: new Date() } : {}) },
+        data: { status, ...(status === 'paid' ? { paidAt: info.paidAt ?? new Date() } : {}) },
       })
     }
 
