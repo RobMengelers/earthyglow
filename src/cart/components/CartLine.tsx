@@ -33,7 +33,9 @@ const lineCopy = defineCopy({
 })
 
 export function CartLine({ item, compact = false, tabIndex, onNavigate }: CartLineProps) {
-  const { updateQuantity, removeItem } = useCart()
+  const { updateQuantity, removeItem, stockLeft } = useCart()
+  // No more fit once this product's shop stock is all in the cart.
+  const atStockLimit = stockLeft(item.productId) === 0
   const copy = useCopy(lineCopy)
   const locale = useLocale()
   const formatPrice = useFormatPrice()
@@ -91,6 +93,7 @@ export function CartLine({ item, compact = false, tabIndex, onNavigate }: CartLi
               aria-label={copy.increase(item.name)}
               tabIndex={tabIndex}
               onClick={() => updateQuantity(item.id, item.quantity + 1)}
+              disabled={atStockLimit}
             >
               +
             </button>

@@ -35,6 +35,11 @@ model Product {
   name       String
   priceCents Int
   active     Boolean          @default(true)
+  // How many customers can still order on the website. Null is unlimited, 0
+  // is sold out. Separate from the inventory (ProductStock): this only caps
+  // the shop. Web orders take it down at checkout and give it back when the
+  // payment fails, expires or is cancelled.
+  shopStock  Int?
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
   variants   ProductVariant[]
@@ -189,6 +194,12 @@ model Order {
   fulfillmentEmailSentAt DateTime?
 
   items OrderItem[]
+
+  // What this order took off Product.shopStock, per product id, and when it
+  // was handed back after the payment failed. Set once, so a webhook that
+  // arrives twice cannot give the stock back twice.
+  shopStockHeld       Json      @default("{}")
+  shopStockReleasedAt DateTime?
 
   // The coupons this order used.
   couponRedemptions CouponRedemption[]

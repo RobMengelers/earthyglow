@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { sendNewOrderNotification, sendOrderInvoice } from '../email.js'
 import { getPaymentInfo } from '../mollie.js'
 import { prisma } from '../prisma.js'
+import { releaseShopStock } from '../shop-stock.js'
 
 const statusMap: Record<string, OrderStatus> = {
   open: 'pending',
@@ -59,6 +60,16 @@ export async function webhookRoutes(app: FastifyInstance) {
         where: { id: order.id },
         data: { status, ...(status === 'paid' ? { paidAt: new Date() } : {}) },
       })
+    }
+
+    // An unpaid order hands its shop stock back, so an abandoned payment does
+    // not keep the last candles away from other customers. Runs once per order.
+    if (status === 'failed' || status === 'expired' || status === 'canceled') {
+      try {
+        await releaseShopStock(order.id)
+      } catch (error) {
+        request.log.error({ orderNumber: order.orderNumber, err: error }, 'Could not release the shop stock; will retry on next webhook')
+      }
     }
 
     if (status !== order.status) {

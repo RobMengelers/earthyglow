@@ -13,6 +13,7 @@ import { createPayment } from '../mollie.js'
 import { createOrderNumber } from '../order-number.js'
 import { describeLine } from '../order-line.js'
 import { prisma } from '../prisma.js'
+import { ShopStockError, holdShopStock, releaseShopStock, stockNeeded } from '../shop-stock.js'
 import { LOCALES, MESSAGES, toLocale } from '../i18n.js'
 
 const SHIPPING_ZONES = {
@@ -43,6 +44,7 @@ type CheckoutLine = {
     name: string
     priceCents: number
     active: boolean
+    shopStock: number | null
     _count: { variants: number; colors: number }
   }
   quantity: number
@@ -131,6 +133,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
           name: true,
           priceCents: true,
           active: true,
+          shopStock: true,
           _count: { select: { variants: true, colors: true } },
         },
       })
@@ -184,6 +187,21 @@ export async function checkoutRoutes(app: FastifyInstance) {
         unitPriceCents,
         lineTotalCents: unitPriceCents * item.quantity,
       })
+    }
+
+    // A product with a shop stock can only be ordered while enough is left,
+    // counted over all its sizes and colours in this cart.
+    const needed = stockNeeded(
+      lines.map((line) => ({ productId: line.product.id, quantity: line.quantity, shopStock: line.product.shopStock })),
+    )
+    for (const [productId, quantity] of Object.entries(needed)) {
+      const product = lines.find((line) => line.product.id === productId)!.product
+      if (quantity > (product.shopStock ?? 0)) {
+        return reply.code(400).send({
+          error: t.notEnoughStock(product.name, product.shopStock ?? 0),
+          stockShort: { productId, left: product.shopStock ?? 0 },
+        })
+      }
     }
 
     // Prices are always recomputed here; the client cannot influence totals.
@@ -339,6 +357,8 @@ export async function checkoutRoutes(app: FastifyInstance) {
           }
         }
 
+        await holdShopStock(tx, needed)
+
         const created = await tx.order.create({
           data: {
             orderNumber,
@@ -357,6 +377,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
             notes: notes || null,
             paymentMethod: paymentMethod ?? null,
             couponCodes: coupons.map((coupon) => coupon.code),
+            shopStockHeld: needed,
             items: {
               create: lines.map((line, index) => ({
                 productId: line.product.id,
@@ -414,6 +435,14 @@ export async function checkoutRoutes(app: FastifyInstance) {
     } catch (error) {
       request.log.error(error, 'Checkout failed')
 
+      if (error instanceof ShopStockError) {
+        const name = lines.find((line) => line.product.id === error.productId)?.product.name ?? error.productId
+        return reply.code(400).send({
+          error: t.notEnoughStock(name, error.left),
+          stockShort: { productId: error.productId, left: error.left },
+        })
+      }
+
       if (error instanceof CouponExhaustedError) {
         return reply.code(400).send({
           error: t.couponUsed,
@@ -438,6 +467,13 @@ export async function checkoutRoutes(app: FastifyInstance) {
           .catch((releaseError) => {
             request.log.error(releaseError, 'Could not release the coupons')
           })
+      }
+
+      // Same for the stock the order held.
+      if (orderId) {
+        await releaseShopStock(orderId).catch((releaseError) => {
+          request.log.error(releaseError, 'Could not release the shop stock')
+        })
       }
 
       return reply.code(502).send({ error: t.paymentFailed })

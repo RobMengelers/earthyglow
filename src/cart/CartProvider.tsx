@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from 'react'
 import { getProduct, type Product, type ProductColor, type ProductVariant } from '../data/products'
-import { fetchCatalog, reconcileCatalogItems } from './catalog'
+import { capToStock, fetchCatalog, reconcileCatalogItems, shopStockFrom, type ShopStock } from './catalog'
 import { COUPON_ALREADY_APPLIED, INVALID_COUPON, TOO_MANY_COUPONS, validateCoupon } from './coupons'
 import { useLocale } from '../i18n'
 import { centsToEuros, trackEvent } from '../lib/analytics'
@@ -116,6 +116,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const locale = useLocale()
   const [couponError, setCouponError] = useState<string | null>(null)
   const [couponPending, setCouponPending] = useState(false)
+  const [stock, setStock] = useState<ShopStock>({})
 
   useEffect(() => {
     // Storage can only be read after mount: the server render and the first
@@ -156,7 +157,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     void fetchCatalog().then((catalog) => {
       if (cancelled) return
-      setItems((current) => reconcileCatalogItems(current, catalog))
+      const loaded = shopStockFrom(catalog)
+      setStock(loaded)
+      setItems((current) => capToStock(reconcileCatalogItems(current, catalog), loaded))
     })
 
     return () => {
@@ -178,6 +181,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // Every combination of options is its own line: a small blush column is
       // not the same candle as a small natural column.
       const lineId = `${product.id}:${variant?.id ?? 'default'}:${color?.id ?? 'default'}`
+      // Never more than the shop still has, counted over every line of
+      // this product already in the cart.
+      const limit = stock[product.id]
+      if (limit !== undefined) {
+        const inCart = items
+          .filter((item) => item.productId === product.id)
+          .reduce((sum, item) => sum + item.quantity, 0)
+        quantity = Math.min(quantity, limit - inCart)
+        if (quantity <= 0) return
+      }
       setItems((current) => {
         const existing = current.find((item) => item.id === lineId)
         if (existing) {
@@ -221,7 +234,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }],
       })
     },
-    [],
+    [stock, items],
   )
 
   const removeItem = useCallback((id: string) => {
@@ -229,16 +242,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateQuantity = useCallback((id: string, quantity: number) => {
-    setItems((current) =>
-      current
-        .map((item) =>
-          item.id === id
-            ? { ...item, quantity: Math.max(0, Math.floor(quantity)) }
-            : item,
-        )
-        .filter((item) => item.quantity > 0),
-    )
-  }, [])
+    setItems((current) => {
+      const line = current.find((item) => item.id === id)
+      const limit = line ? stock[line.productId] : undefined
+      let wanted = Math.max(0, Math.floor(quantity))
+      if (line && limit !== undefined) {
+        const otherLines = current
+          .filter((item) => item.productId === line.productId && item.id !== id)
+          .reduce((sum, item) => sum + item.quantity, 0)
+        wanted = Math.min(wanted, Math.max(0, limit - otherLines))
+      }
+      return current
+        .map((item) => (item.id === id ? { ...item, quantity: wanted } : item))
+        .filter((item) => item.quantity > 0)
+    })
+  }, [stock])
+
+  const shopStock = useCallback((productId: string) => stock[productId] ?? null, [stock])
 
   const clearCart = useCallback(() => setItems([]), [])
 
@@ -304,6 +324,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem,
       updateQuantity,
       clearCart,
+      shopStock,
+      stockLeft: (productId: string) => {
+        const limit = stock[productId]
+        if (limit === undefined) return null
+        const inCart = items
+          .filter((item) => item.productId === productId)
+          .reduce((sum, item) => sum + item.quantity, 0)
+        return Math.max(0, limit - inCart)
+      },
       coupons,
       couponError,
       couponPending,
@@ -313,6 +342,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [
     items,
+    stock,
+    shopStock,
     coupons,
     couponError,
     couponPending,

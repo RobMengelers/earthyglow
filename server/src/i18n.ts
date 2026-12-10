@@ -78,6 +78,8 @@ type Messages = {
   chooseColour: (name: string) => string
   colourUnavailable: (name: string) => string
   invalidColour: string
+  // Asked for more than the shop still has. left is 0 when it sold out.
+  notEnoughStock: (name: string, left: number) => string
   couponInvalid: string
   couponEnter: string
   couponInactive: string
@@ -103,6 +105,10 @@ export const MESSAGES: Record<Locale, Messages> = {
     chooseColour: (name) => `Please choose a colour for "${name}" on its product page and add it to your cart again.`,
     colourUnavailable: (name) => `Colour for "${name}" is not available`,
     invalidColour: 'Invalid product colour',
+    notEnoughStock: (name, left) =>
+      left > 0
+        ? `Only ${left} of "${name}" ${left === 1 ? 'is' : 'are'} left. Please lower the quantity in your cart.`
+        : `"${name}" has just sold out. Please remove it from your cart.`,
     couponInvalid: 'That coupon code is not valid.',
     couponEnter: 'Enter a coupon code.',
     couponInactive: 'This coupon code is not active.',
@@ -126,6 +132,10 @@ export const MESSAGES: Record<Locale, Messages> = {
     chooseColour: (name) => `Kies een kleur voor "${name}" op de productpagina en voeg het opnieuw toe aan je winkelmand.`,
     colourUnavailable: (name) => `Deze kleur van "${name}" is niet beschikbaar`,
     invalidColour: 'Ongeldige productkleur',
+    notEnoughStock: (name, left) =>
+      left > 0
+        ? `Er ${left === 1 ? 'is' : 'zijn'} nog maar ${left} van "${name}". Verlaag het aantal in je winkelmand.`
+        : `"${name}" is net uitverkocht. Haal het uit je winkelmand.`,
     couponInvalid: 'Die kortingscode is niet geldig.',
     couponEnter: 'Vul een kortingscode in.',
     couponInactive: 'Deze kortingscode is niet actief.',
@@ -149,6 +159,10 @@ export const MESSAGES: Record<Locale, Messages> = {
     chooseColour: (name) => `Bitte wähle auf der Produktseite eine Farbe für "${name}" und lege es erneut in den Warenkorb.`,
     colourUnavailable: (name) => `Diese Farbe von "${name}" ist nicht verfügbar`,
     invalidColour: 'Ungültige Produktfarbe',
+    notEnoughStock: (name, left) =>
+      left > 0
+        ? `Von "${name}" ${left === 1 ? 'ist' : 'sind'} nur noch ${left} übrig. Bitte verringere die Menge im Warenkorb.`
+        : `"${name}" ist gerade ausverkauft. Bitte entferne es aus dem Warenkorb.`,
     couponInvalid: 'Dieser Gutscheincode ist nicht gültig.',
     couponEnter: 'Gib einen Gutscheincode ein.',
     couponInactive: 'Dieser Gutscheincode ist nicht aktiv.',

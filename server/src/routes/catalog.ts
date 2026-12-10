@@ -10,6 +10,8 @@ export async function catalogRoutes(app: FastifyInstance) {
         id: true,
         name: true,
         priceCents: true,
+        // How many customers can still order; null is unlimited.
+        shopStock: true,
         variants: {
           where: { active: true },
           select: { id: true, label: true, priceCents: true },

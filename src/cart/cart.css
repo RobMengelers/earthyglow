@@ -114,9 +114,15 @@
     color 0.2s ease;
 }
 
-.qty-stepper button:hover {
+.qty-stepper button:hover:not(:disabled) {
   background: var(--olive);
   color: var(--surface);
+}
+
+/* At the shop stock: no more fit in the cart. */
+.qty-stepper button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .qty-stepper span {
