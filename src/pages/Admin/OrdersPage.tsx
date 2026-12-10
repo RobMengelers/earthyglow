@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   ADMIN_STATUSES,
@@ -21,17 +21,26 @@ import { ToMakePanel } from './components/ToMakePanel'
 
 type Flash = { tone: 'success' | 'error'; text: string } | undefined
 
-// The pages loaded so far for one set of filters. Tagged with the filters it
-// belongs to so a change shows the loading state without a flash of old rows.
-type OrdersView = {
-  key: string
-  orders: AdminOrder[]
-  stats: Record<string, number>
-  todoCount: number
-  doneCount: number
-  total: number
-  paidTotalCents: number
-  nextCursor: string | null
+// Pages of this size are fetched one after another until every order is in.
+const PAGE_SIZE = 100
+
+// Every order, oldest page last, in the server's order (newest first).
+async function fetchAllOrders(token: string): Promise<AdminOrder[]> {
+  const orders: AdminOrder[] = []
+  let cursor: string | undefined
+  do {
+    const page = await fetchAdminOrders(token, { limit: PAGE_SIZE, cursor })
+    orders.push(...page.orders)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return orders
+}
+
+// The same fields the server searched: order number, city and the customer's
+// name and email, ignoring capitals.
+function matchesSearch(order: AdminOrder, needle: string) {
+  return [order.orderNumber, order.city, order.customer.firstName, order.customer.lastName, order.customer.email]
+    .some((field) => field?.toLowerCase().includes(needle))
 }
 
 export function meta() {
@@ -83,47 +92,26 @@ export default function OrdersPage() {
   const [toMakeVersion, setToMakeVersion] = useState(0)
   const bumpToMake = () => setToMakeVersion((n) => n + 1)
 
-  const filtersKey = `${token ?? ''}|${status}|${fulfilment ?? ''}|${query}|${reloadKey}`
-  const [view, setView] = useState<OrdersView | null>(null)
-  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
+  // Every order is loaded once when the page opens; the pills and the search
+  // then filter in the browser, so switching views never waits on the network.
+  // Actions on an order patch it here, and the counts follow by themselves.
+  const [orders, setOrders] = useState<AdminOrder[] | null>(null)
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    // Filters live on the server now, so the search box debounces slightly to
-    // avoid firing a request for every keystroke.
-    const handle = setTimeout(() => {
-      fetchAdminOrders(token, {
-        status: status === 'all' ? undefined : status,
-        q: query || undefined,
-        fulfilment: fulfilment ?? undefined,
+    fetchAllOrders(token)
+      .then((next) => {
+        if (cancelled) return
+        setLoadError('')
+        setOrders(next)
       })
-        .then((result) => {
-          if (cancelled) return
-          setFailure(null)
-          setView({
-            key: filtersKey,
-            orders: result.orders,
-            stats: result.stats,
-            todoCount: result.todoCount,
-            doneCount: result.doneCount,
-            total: result.total,
-            paidTotalCents: result.paidTotalCents,
-            nextCursor: result.nextCursor,
-          })
-        })
-        .catch((error: unknown) => {
-          if (cancelled) return
-          setFailure({
-            key: filtersKey,
-            message: error instanceof Error ? error.message : 'Could not load orders',
-          })
-        })
-    }, query ? 250 : 0)
-
-    return () => { cancelled = true; clearTimeout(handle) }
-  }, [token, status, fulfilment, query, filtersKey])
+      .catch((error: unknown) => {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'Could not load orders')
+      })
+    return () => { cancelled = true }
+  }, [token, reloadKey])
 
   // Coming back from "new order" carries its outcome in the route state, so the
   // message survives the redirect without a global store.
@@ -135,39 +123,37 @@ export default function OrdersPage() {
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
   }, [location.state, location.pathname, location.search, navigate])
 
-  const data = view?.key === filtersKey ? view : null
-  const loadError = failure?.key === filtersKey ? failure.message : ''
-  const loading = data === null && loadError === ''
-  const hasFilters = query !== '' || isDone || (!isTodo && status !== 'all')
-
-  async function loadMore() {
-    if (!token || !data || !data.nextCursor || loadingMore) return
-    setLoadingMore(true)
-    try {
-      const next = await fetchAdminOrders(token, {
-        status: status === 'all' ? undefined : status,
-        q: query || undefined,
-        fulfilment: fulfilment ?? undefined,
-        cursor: data.nextCursor,
-      })
-      setView((current) =>
-        current && current.key === filtersKey
-          ? {
-              ...current,
-              orders: [...current.orders, ...next.orders],
-              nextCursor: next.nextCursor,
-            }
-          : current,
-      )
-    } catch (error) {
-      setFlash({
-        tone: 'error',
-        text: error instanceof Error ? error.message : 'Could not load more orders',
-      })
-    } finally {
-      setLoadingMore(false)
+  // The pill counts cover every order, whatever the search, as before.
+  const counts = useMemo(() => {
+    const stats: Record<string, number> = { pending: 0, paid: 0, failed: 0, expired: 0, canceled: 0, refunded: 0 }
+    let todoCount = 0
+    let doneCount = 0
+    for (const order of orders ?? []) {
+      stats[order.status] = (stats[order.status] ?? 0) + 1
+      if (order.status === 'paid' && order.fulfillmentStatus === 'open') todoCount++
+      if (order.fulfillmentStatus === 'processed') doneCount++
     }
-  }
+    return { stats, todoCount, doneCount }
+  }, [orders])
+
+  const needle = query.trim().toLowerCase()
+  const visible = useMemo(
+    () =>
+      orders?.filter((order) => {
+        if (isTodo && !(order.status === 'paid' && order.fulfillmentStatus === 'open')) return false
+        // "Done" is everything that was marked sent, whatever happened after.
+        if (isDone && order.fulfillmentStatus !== 'processed') return false
+        if (fulfilment === null && status !== 'all' && order.status !== status) return false
+        return needle === '' || matchesSearch(order, needle)
+      }) ?? null,
+    [orders, isTodo, isDone, fulfilment, status, needle],
+  )
+  const paidTotalCents = (visible ?? [])
+    .filter((order) => order.status === 'paid')
+    .reduce((sum, order) => sum + order.totalCents, 0)
+
+  const loading = orders === null && loadError === ''
+  const hasFilters = query !== '' || isDone || (!isTodo && status !== 'all')
 
   function updateParams(
     patch: Record<string, string | null>,
@@ -185,33 +171,20 @@ export default function OrdersPage() {
 
   function applyUpdate(order: AdminOrder) {
     bumpToMake()
-    setView((current) =>
-      current
-        ? {
-            ...current,
-            orders: current.orders.map((item) =>
-              item.id === order.id ? order : item,
-            ),
-          }
-        : current,
-    )
+    setOrders((current) => current && current.map((item) => (item.id === order.id ? order : item)))
   }
 
   // Ticks show straight away and roll back if the save fails, so working
   // through an order never waits on the network.
   function setItemChecked(order: AdminOrder, item: AdminOrderItem, checked: boolean) {
     const patch = (value: boolean) =>
-      setView((current) =>
-        current
-          ? {
-              ...current,
-              orders: current.orders.map((row) =>
-                row.id === order.id
-                  ? { ...row, items: row.items.map((line) => (line.id === item.id ? { ...line, checked: value } : line)) }
-                  : row,
-              ),
-            }
-          : current,
+      setOrders((current) =>
+        current &&
+        current.map((row) =>
+          row.id === order.id
+            ? { ...row, items: row.items.map((line) => (line.id === item.id ? { ...line, checked: value } : line)) }
+            : row,
+        ),
       )
     if (!token) return
     patch(checked)
@@ -258,8 +231,8 @@ export default function OrdersPage() {
       await deleteAdminOrder(token, order.id)
       setDialog(null)
       setExpanded(null)
-      // Reload rather than drop the row locally, so the counts stay right too.
-      setReloadKey((key) => key + 1)
+      bumpToMake()
+      setOrders((current) => current && current.filter((item) => item.id !== order.id))
       setFlash({
         tone: 'success',
         text: `${order.orderNumber} deleted.${order.stockDeductedAt ? ' Its products are back in the inventory.' : ''}`,
@@ -294,8 +267,7 @@ export default function OrdersPage() {
     }
   }
 
-  const count = data?.total ?? 0
-  const loaded = data?.orders.length ?? 0
+  const count = visible?.length ?? 0
 
   return (
     <div className="admin-page">
@@ -303,15 +275,13 @@ export default function OrdersPage() {
         <div>
           <h1>Orders</h1>
           <p className="admin-page-sub">
-            {loading || !data
+            {loading || !visible
               ? isTodo
                 ? 'Paid orders still waiting to be sent.'
                 : isDone
                   ? 'Orders that have been sent.'
                   : 'Everything bought online and in the shop.'
-              : `${count} ${isTodo ? 'to send' : isDone ? 'sent' : 'in view'} · ${formatEuros(data.paidTotalCents)} paid${
-                  loaded < count ? ` · showing ${loaded}` : ''
-                }`}
+              : `${count} ${isTodo ? 'to send' : isDone ? 'sent' : 'in view'} · ${formatEuros(paidTotalCents)} paid`}
           </p>
         </div>
         <div className="admin-page-actions">
@@ -325,9 +295,9 @@ export default function OrdersPage() {
         <StatusFilter
           value={status}
           fulfilment={fulfilment}
-          counts={data?.stats ?? {}}
-          todoCount={data?.todoCount ?? 0}
-          doneCount={data?.doneCount ?? 0}
+          counts={counts.stats}
+          todoCount={counts.todoCount}
+          doneCount={counts.doneCount}
           onChange={(next) =>
             updateParams({
               status: next.status,
@@ -386,7 +356,7 @@ export default function OrdersPage() {
         </p>
       )}
 
-      {data && data.orders.length === 0 && (
+      {visible && visible.length === 0 && (
         <div className="admin-empty">
           <h2>
             {isTodo && query === ''
@@ -410,10 +380,10 @@ export default function OrdersPage() {
         </div>
       )}
 
-      {data && data.orders.length > 0 && (
+      {visible && visible.length > 0 && (
         <>
           <OrdersTable
-            orders={data.orders}
+            orders={visible}
             token={token ?? ''}
             expanded={expanded}
             onToggleExpand={(id) => setExpanded((current) => (current === id ? null : id))}
@@ -428,21 +398,6 @@ export default function OrdersPage() {
               )
             }
           />
-
-          {data.nextCursor && (
-            <div className="admin-load-more">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => void loadMore()}
-                disabled={loadingMore}
-              >
-                {loadingMore
-                  ? 'Loading…'
-                  : `Load more (${data.total - data.orders.length} older)`}
-              </button>
-            </div>
-          )}
 
           {dialog?.kind === 'fulfil' && (
             <FulfillmentDialog
