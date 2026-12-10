@@ -446,7 +446,7 @@ export const collections: Collection[] = [
       {
         id: 'twisted-tree-candle',
         name: 'Twisted Tree Candle',
-        priceCents: 1295,
+        priceCents: 695,
         image: '/images/twisted-tree-candle.webp',
         images: ['/images/products/twisted-tree-candle/white/image-1.webp'],
         collectionId: 'natural-glow',

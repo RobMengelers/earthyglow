@@ -17,6 +17,7 @@ import { FulfillmentDialog } from './components/FulfillmentDialog'
 import { Modal } from './components/Modal'
 import { OrdersTable, type OrderRowAction } from './components/OrdersTable'
 import { StatusFilter, type FulfilmentFilter } from './components/StatusFilter'
+import { ToMakePanel } from './components/ToMakePanel'
 
 type Flash = { tone: 'success' | 'error'; text: string } | undefined
 
@@ -77,6 +78,10 @@ export default function OrdersPage() {
     | null
   >(null)
   const noticeShown = useRef(false)
+  // Bumped after anything that changes what is left to make (a tick, a sent,
+  // refunded or deleted order), so the "To make" totals reload.
+  const [toMakeVersion, setToMakeVersion] = useState(0)
+  const bumpToMake = () => setToMakeVersion((n) => n + 1)
 
   const filtersKey = `${token ?? ''}|${status}|${fulfilment ?? ''}|${query}|${reloadKey}`
   const [view, setView] = useState<OrdersView | null>(null)
@@ -179,6 +184,7 @@ export default function OrdersPage() {
   }
 
   function applyUpdate(order: AdminOrder) {
+    bumpToMake()
     setView((current) =>
       current
         ? {
@@ -209,7 +215,7 @@ export default function OrdersPage() {
       )
     if (!token) return
     patch(checked)
-    setOrderItemChecked(token, order.id, item.id, checked).catch((error: unknown) => {
+    setOrderItemChecked(token, order.id, item.id, checked).then(bumpToMake, (error: unknown) => {
       patch(!checked)
       setFlash({
         tone: 'error',
@@ -353,6 +359,8 @@ export default function OrdersPage() {
           </div>
         </div>
       </div>
+
+      {isTodo && <ToMakePanel token={token} refreshKey={`${reloadKey}|${toMakeVersion}`} />}
 
       {flash && (
         <p className={`admin-flash is-${flash.tone}`} role="status">

@@ -2743,3 +2743,67 @@
     margin-left: 0.6rem;
   }
 }
+
+/* "To make" on the orders to-do: everything still to pour, added up. */
+.admin-to-make {
+  margin-bottom: 1.2rem;
+}
+
+.admin-to-make-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.5rem 1.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-to-make-product {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.45rem 0.2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-to-make-count {
+  min-width: 2.4rem;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 36px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-to-make-product img,
+.admin-to-make-noimage {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.admin-to-make-body {
+  display: grid;
+  min-width: 0;
+  padding-top: 0.45rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
+.admin-to-make-versions {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--body);
+}
+
+.admin-to-make-versions b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}

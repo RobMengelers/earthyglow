@@ -1730,6 +1730,37 @@ export async function adminRoutes(app: FastifyInstance) {
     return loadInventory()
   })
 
+  // ---- To make ----
+
+  // Everything still to make for the fulfilment to-do, added up per version:
+  // the lines of paid orders that are not sent yet, minus the lines already
+  // ticked off (ticked means made and packed). Covers every to-do order, not
+  // only the page the list has loaded.
+  app.get('/api/admin/orders/to-make', { preHandler: requireAdmin }, async () => {
+    const items = await prisma.orderItem.findMany({
+      where: { order: { status: 'paid', fulfillmentStatus: 'open' } },
+      select: {
+        orderId: true, productId: true, name: true, variantId: true, variantLabel: true,
+        colorId: true, colorLabel: true, quantity: true, checked: true,
+      },
+    })
+    const lines = new Map<string, { productId: string; name: string; variantLabel: string | null; colorLabel: string | null; quantity: number }>()
+    const orders = new Set<string>()
+    let ticked = 0
+    for (const item of items) {
+      if (item.checked) {
+        ticked += item.quantity
+        continue
+      }
+      orders.add(item.orderId)
+      const key = `${item.productId}|${item.variantId ?? ''}|${item.colorId ?? ''}|${item.productId ? '' : item.name}`
+      const line = lines.get(key)
+      if (line) line.quantity += item.quantity
+      else lines.set(key, { productId: item.productId, name: item.name, variantLabel: item.variantLabel, colorLabel: item.colorLabel, quantity: item.quantity })
+    }
+    return { lines: [...lines.values()], orders: orders.size, ticked }
+  })
+
   // ---- Shop stock ----
 
   // How many of each product customers can still order on the website. Not

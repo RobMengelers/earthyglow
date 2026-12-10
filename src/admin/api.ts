@@ -1120,3 +1120,28 @@ export async function saveShopStock(token: string, productId: string, shopStock:
   }
   return ((await response.json()) as { product: ShopStockProduct }).product
 }
+
+// ---- To make ---------------------------------------------------------------
+// What the fulfilment to-do still needs made, added up per version over every
+// paid order that is not sent yet. Ticked lines (made and packed) are left out.
+
+export type ToMakeLine = {
+  productId: string
+  name: string
+  variantLabel: string | null
+  colorLabel: string | null
+  quantity: number
+}
+
+export type ToMakeResponse = { lines: ToMakeLine[]; orders: number; ticked: number }
+
+export async function fetchToMake(token: string): Promise<ToMakeResponse> {
+  const response = await fetch(`${API_URL}/api/admin/orders/to-make`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('Session expired')
+    throw new Error(`Failed to load what to make (${response.status})`)
+  }
+  return (await response.json()) as ToMakeResponse
+}
