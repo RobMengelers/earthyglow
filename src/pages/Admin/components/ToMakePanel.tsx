@@ -5,22 +5,34 @@ import { getProduct, products as catalog } from '../../../data/products'
 // The shop's own order, so the list reads like the store.
 const catalogOrder = new Map(catalog.map((product, index) => [product.id, index]))
 
-type ProductGroup = { productId: string; name: string; total: number; versions: ToMakeLine[] }
+type ProductGroup = { key: string; productId: string; name: string; custom: boolean; total: number; versions: ToMakeLine[] }
+
+// A custom item has no product, but its name often is one ("Winter Wonderland"
+// for the Winter Wonderland Candle): borrow that product's photo when it is.
+const byName = new Map(catalog.map((product) => [product.name.toLowerCase(), product]))
+function customImage(name: string) {
+  const lower = name.trim().toLowerCase()
+  return (byName.get(lower) ?? byName.get(`${lower} candle`))?.image
+}
 
 // One group per product with its versions (size / colour) under it, most
 // needed versions first.
 function groupByProduct(lines: ToMakeLine[]): ProductGroup[] {
   const groups = new Map<string, ProductGroup>()
   for (const line of lines) {
-    const key = line.productId || line.name
-    const group = groups.get(key) ?? { productId: line.productId, name: line.name, total: 0, versions: [] }
+    // Custom items are all product "custom": each name is its own group.
+    const custom = Boolean(line.custom)
+    const key = custom ? `custom:${line.name.toLowerCase()}` : line.productId
+    const group = groups.get(key) ?? { key, productId: line.productId, name: line.name, custom, total: 0, versions: [] }
     group.total += line.quantity
     group.versions.push(line)
     groups.set(key, group)
   }
   return [...groups.values()]
     .map((group) => ({ ...group, versions: group.versions.sort((a, b) => b.quantity - a.quantity) }))
+    // Shop products first in shop order, then the custom items by name.
     .sort((a, b) =>
+      Number(a.custom) - Number(b.custom) ||
       (catalogOrder.get(a.productId) ?? Infinity) - (catalogOrder.get(b.productId) ?? Infinity) || a.name.localeCompare(b.name))
 }
 
@@ -67,15 +79,17 @@ export function ToMakePanel({ token, refreshKey }: { token: string | null; refre
       {groups.length > 0 && (
         <ul className="admin-to-make-list">
           {groups.map((group) => {
-            const info = getProduct(group.productId)
-            const image = info?.image
-            const plain = group.versions.length === 1 && versionLabel(group.versions[0]) === ''
+            const image = group.custom ? customImage(group.name) : getProduct(group.productId)?.image
+            const plain = group.custom || (group.versions.length === 1 && versionLabel(group.versions[0]) === '')
             return (
-              <li key={group.productId || group.name} className="admin-to-make-product">
+              <li key={group.key} className="admin-to-make-product">
                 <span className="admin-to-make-count">{group.total}×</span>
                 {image ? <img src={image} alt="" width={36} height={36} loading="lazy" /> : <span className="admin-to-make-noimage" />}
                 <div className="admin-to-make-body">
-                  <strong>{group.name}</strong>
+                  <strong>
+                    {group.name}
+                    {group.custom && <span className="admin-to-make-tag">Custom</span>}
+                  </strong>
                   {!plain && (
                     <ul className="admin-to-make-versions">
                       {group.versions.map((line) => (

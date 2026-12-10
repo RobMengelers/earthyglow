@@ -1744,7 +1744,7 @@ export async function adminRoutes(app: FastifyInstance) {
         colorId: true, colorLabel: true, quantity: true, checked: true,
       },
     })
-    const lines = new Map<string, { productId: string; name: string; variantLabel: string | null; colorLabel: string | null; quantity: number }>()
+    const lines = new Map<string, { productId: string; name: string; custom: boolean; variantLabel: string | null; colorLabel: string | null; quantity: number }>()
     const orders = new Set<string>()
     let ticked = 0
     for (const item of items) {
@@ -1753,10 +1753,17 @@ export async function adminRoutes(app: FastifyInstance) {
         continue
       }
       orders.add(item.orderId)
-      const key = `${item.productId}|${item.variantId ?? ''}|${item.colorId ?? ''}|${item.productId ? '' : item.name}`
+      // Custom lines from manual orders all carry the product id "custom": they
+      // are told apart by their name, ignoring capitals and spaces around it,
+      // so "Winter Wonderland" and "Winter wonderland" add up.
+      const custom = item.productId === 'custom'
+      const name = item.name.trim()
+      const key = custom
+        ? `custom|${name.toLowerCase()}`
+        : `${item.productId}|${item.variantId ?? ''}|${item.colorId ?? ''}`
       const line = lines.get(key)
       if (line) line.quantity += item.quantity
-      else lines.set(key, { productId: item.productId, name: item.name, variantLabel: item.variantLabel, colorLabel: item.colorLabel, quantity: item.quantity })
+      else lines.set(key, { productId: item.productId, name, custom, variantLabel: item.variantLabel, colorLabel: item.colorLabel, quantity: item.quantity })
     }
     return { lines: [...lines.values()], orders: orders.size, ticked }
   })
