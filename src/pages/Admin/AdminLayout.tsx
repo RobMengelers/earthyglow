@@ -188,6 +188,17 @@ function AdminShell() {
           <NavLink to="/admin/overview" end className="admin-nav-link">
             Overview
           </NavLink>
+          <NavLink to="/admin/orders" end className="admin-nav-link">
+            Orders
+            {toFulfil > 0 && (
+              <span
+                className="admin-nav-badge"
+                title={`${toFulfil} paid order${toFulfil === 1 ? '' : 's'} still to fulfil`}
+              >
+                {toFulfil}
+              </span>
+            )}
+          </NavLink>
           <NavLink to="/admin/purchases" end className="admin-nav-link">
             Purchases
           </NavLink>
@@ -202,17 +213,6 @@ function AdminShell() {
           </NavLink>
           <NavLink to="/admin/coupons" end className="admin-nav-link">
             Coupons
-          </NavLink>
-          <NavLink to="/admin/orders" end className="admin-nav-link">
-            Orders
-            {toFulfil > 0 && (
-              <span
-                className="admin-nav-badge"
-                title={`${toFulfil} paid order${toFulfil === 1 ? '' : 's'} still to fulfil`}
-              >
-                {toFulfil}
-              </span>
-            )}
           </NavLink>
           <NavLink to="/admin/testers" end className="admin-nav-link">
             Testers
