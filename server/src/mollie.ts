@@ -16,6 +16,10 @@ export type PaymentRef = {
 export type PaymentInfo = {
   status: string
   orderId?: string
+  // True once Mollie has refunded the full amount. The payment's own status
+  // stays 'paid' after a refund, so this is the only way to see it.
+  fullyRefunded?: boolean
+  paidAt?: Date
 }
 
 export type PaymentMethodOption = {
@@ -152,9 +156,13 @@ export async function getPaymentInfo(
   try {
     const payment = await client.payments.get(paymentId)
     const metadata = payment.metadata as { orderId?: string } | null
+    const refundedCents = payment.amountRefunded ? Math.round(Number(payment.amountRefunded.value) * 100) : 0
+    const amountCents = Math.round(Number(payment.amount.value) * 100)
     return {
       status: payment.status,
       orderId: metadata?.orderId,
+      fullyRefunded: refundedCents > 0 && refundedCents >= amountCents,
+      paidAt: payment.paidAt ? new Date(payment.paidAt) : undefined,
     }
   } catch {
     return null
