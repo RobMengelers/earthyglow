@@ -76,13 +76,16 @@ export async function syncOrderStock(tx: Prisma.TransactionClient, orderId: stri
 
 // The + and − buttons: making products uses their recipe's materials, taking
 // them off (a mistake, a broken candle) gives the materials back.
-export async function adjustProductStock(tx: Prisma.TransactionClient, line: StockLine) {
+// With useMaterials off only the shelf count changes: for products that were
+// made earlier, bought in, or a count that was simply wrong.
+export async function adjustProductStock(tx: Prisma.TransactionClient, line: StockLine, { useMaterials = true } = {}) {
   const { productId, variantId, colorId, quantity } = line
   const stock = await tx.productStock.upsert({
     where: { productId_variantId_colorId: { productId, variantId, colorId } },
     create: { productId, variantId, colorId, quantity },
     update: { quantity: { increment: quantity } },
   })
+  if (!useMaterials) return stock
   const usage = await recipeMaterialUsage(tx, [{ productId, variantId: variantId || null, colorId: colorId || null, quantity }])
   await applyMaterialUsage(tx, {}, usage)
   return stock
