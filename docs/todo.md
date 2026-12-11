@@ -2,13 +2,13 @@
 
 The one list of open points for the shop, ads, SEO and YouTube. New points go here; finished or dropped points come off (dropped ones move to the bottom).
 
-Last updated: 2026-12-07
+Last updated: 2026-12-11
 
 ## Dated checks
 
-- [ ] **Around 12 December:** review the Shopping ads ("Shopping NL - Kerst") and the YouTube Shorts of 7–11 December: views per video and time slot, subscribers, and shop visits from YouTube in GA4 (`utm_source=youtube`). Then plan the rest of the YouTube backlog together (54 clips in `~/Youtube/Regular`; the Halloween and ghost clips wait for autumn 2027).
+- [ ] **Around 12 December:** review the YouTube Shorts of 7–11 December: views per video and time slot, subscribers, and shop visits from YouTube in GA4 (`utm_source=youtube`). Then plan the rest of the YouTube backlog together (54 clips in `~/Youtube/Regular`; the Halloween and ghost clips wait for autumn 2027).
   Also check the new Champagne Candle (bids the standard €0.30 per click); if the campaign runs past 18 December, consider a higher bid for New Year's Eve.
-- [ ] **18 December:** the ads campaign ends. Decide whether to extend it or stop.
+- [ ] **18 December:** the ads campaign ends (ads reviewed on 11 December: €75 spent so far, kept running to the 18th, ending around €115). Decide whether to extend it or stop.
 - [ ] **After Christmas:** remove the GLOWMAS10 banner (`<PromoBanner />` in `src/components/layout/Navbar.tsx`). The Merchant Center promotion ends by itself on 24 December.
 
 ## Waiting on us (Rob / Naomi)
